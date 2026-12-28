@@ -383,6 +383,18 @@ function isAdminToken(accessToken) {
   return getGoogleUserEmail(accessToken) === ADMIN_EMAIL.toLowerCase();
 }
 
+function hasPaidPackageServer(handle) {
+  const clean = normalizeHandle(handle);
+  if (!clean) return false;
+  const pRows = getPaymentsSheet().getDataRange().getValues();
+  for (let i = 1; i < pRows.length; i++) {
+    if (normalizeHandle(pRows[i][2]) === clean && String(pRows[i][9] || "") === "Pago aprobado") {
+      return true;
+    }
+  }
+  return false;
+}
+
 function grantVip200(handle, channelId) {
   const cleanH = "@" + normalizeHandle(handle || channelId);
   const found = findWalletRow(cleanH, channelId);
@@ -1144,6 +1156,7 @@ function doPost(e) {
       const ownEarnedPoints = foundRow ? Number(foundRow.row[7] || foundRow.row[3] || 0) : 0;
       const lockedPoints = foundRow ? Number(foundRow.row[8] || 0) : 0;
       const hasVip200 = hasVip200Flag(effectiveHandle, chId);
+      const hasPaidPackage = hasPaidPackageServer(effectiveHandle) || hasVip200;
       const subVerified = isFounderSubRecorded(effectiveHandle);
       const partnerRecord = getPartnerRowObj(effectiveHandle);
       const partnerReferrals = partnerRecord ? getPartnerReferralsServer(effectiveHandle) : [];
@@ -1155,6 +1168,7 @@ function doPost(e) {
         ownEarnedPoints: ownEarnedPoints,
         lockedPoints: lockedPoints,
         hasVip200: hasVip200,
+        hasPaidPackage: hasPaidPackage,
         founderSubVerified: subVerified,
         partnerRecord: partnerRecord,
         partnerReferrals: partnerReferrals,
@@ -1313,15 +1327,29 @@ function doPost(e) {
       if (!c.name || !handleClean || !c.channelUrl || !c.videoUrl) {
         return jsonResponse({ ok: false, error: "Campos requeridos incompletos" });
       }
-      const isFounderSubmission = handleClean === normalizeHandle(FOUNDER_HANDLE);
+      const isFounderSubmission = isAdminToken(accessToken);
       const creatorWalletRow = findWalletRow("@" + handleClean, "");
-      const serverOwnPoints = creatorWalletRow ? Number(creatorWalletRow.row[7] || creatorWalletRow.row[3] || 0) : 0;
-      const clientOwnPoints = Number(c.effortPoints || 0);
-      if (!isFounderSubmission && Math.max(serverOwnPoints, clientOwnPoints) < 20 && !isFounderSubRecorded(handleClean)) {
-        return jsonResponse({
-          ok: false,
-          error: "Reúne primero 20 puntos propios en la vitrina para habilitar tu ficha."
-        });
+      const serverOwnPoints = creatorWalletRow ? Number(creatorWalletRow.row[7] || 0) : 0;
+      const serverBalance = creatorWalletRow ? Number(creatorWalletRow.row[2] || 0) : 0;
+      const hasPaidPack = hasPaidPackageServer("@" + handleClean) || hasVip200Flag("@" + handleClean, "");
+      const redeemReq = payload.redeem || null;
+      const reqCost = redeemReq ? Math.max(0, Number(redeemReq.cost || 0)) : 0;
+      const reqQuota = redeemReq ? Math.max(0, Number(redeemReq.quota || 0)) : 0;
+
+      if (!isFounderSubmission) {
+        if (serverOwnPoints < 20 && !hasPaidPack) {
+          return jsonResponse({
+            ok: false,
+            error: "Reúne primero 20 puntos propios en la vitrina (o un paquete USDT). Solo el Administrador publica sin puntos."
+          });
+        }
+        if (serverBalance < 2 || reqCost < 2 || reqQuota <= 0 || reqCost > serverBalance) {
+          return jsonResponse({
+            ok: false,
+            balance: serverBalance,
+            error: "Necesitas puntos disponibles y aplicar al menos 2 pts para publicar tu ficha (disponibles: " + serverBalance + " pts)."
+          });
+        }
       }
 
       const rows = sheet.getDataRange().getValues();
@@ -1379,9 +1407,8 @@ function doPost(e) {
 
       const newId = String(c.id || "cr-" + Date.now());
       const invitedBy = String(c.invitedBy || "").trim();
-      const redeemReq = payload.redeem || null;
-      const initCost = redeemReq ? Math.max(0, Number(redeemReq.cost || 0)) : 0;
-      const initQuota = redeemReq ? Math.max(0, Number(redeemReq.quota || 0)) : 0;
+      const initCost = reqCost;
+      const initQuota = reqQuota;
       const initGoal = redeemReq && redeemReq.rewardLabel
         ? String(redeemReq.rewardLabel)
         : String(c.boostGoal || "Vistas, Likes, Comentarios y Suscriptores");
@@ -1503,7 +1530,7 @@ function doPost(e) {
       const rewardLabel = String(payload.rewardLabel || "");
       if (!targetHandle || cost <= 0) return jsonResponse({ ok: false });
 
-      const isFounderRedeem = targetHandle === normalizeHandle(FOUNDER_HANDLE);
+      const isFounderRedeem = isAdminToken(String(payload.accessToken || ""));
       let newBalance = getWalletBalance("@" + targetHandle, "");
       if (!isFounderRedeem) {
         const debit = debitWallet("@" + targetHandle, "", cost);

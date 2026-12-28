@@ -395,8 +395,7 @@ function getActiveIdentityHandle() {
 }
 
 function isCurrentUserFounder() {
-  const activeHandle = state.ytUser?.handle || loadUserHandle() || els.fHandle?.value || "";
-  return Boolean(state.founder?.handle && normalizeHandle(activeHandle) === normalizeHandle(state.founder.handle));
+  return isAdminUser();
 }
 
 function loadWalletsByHandleMap() {
@@ -458,6 +457,7 @@ function sanitizeWallet(parsed) {
     referralBonusUnlocked: Boolean(parsed?.referralBonusUnlocked),
     referredBy: String(parsed?.referredBy || ""),
     hasVip200: Boolean(parsed?.hasVip200),
+    hasPaidPackage: Boolean(parsed?.hasPaidPackage || parsed?.hasVip200),
     supportedIdsToday: Array.isArray(parsed?.supportedIdsToday) ? parsed.supportedIdsToday : [],
     redemptions: Array.isArray(parsed?.redemptions) ? parsed.redemptions : [],
   };
@@ -519,8 +519,11 @@ function switchWalletToHandle(handle) {
 }
 
 function isPublishingUnlocked(wallet = loadWallet()) {
-  if (isCurrentUserFounder()) return true;
-  return Number(wallet.ownEarnedPoints || 0) >= OWN_POINTS_UNLOCK_TARGET;
+  if (isAdminUser()) return true;
+  const ownPts = Number(wallet.ownEarnedPoints || 0);
+  const availPts = Number(wallet.points || 0);
+  const metRequirement = ownPts >= OWN_POINTS_UNLOCK_TARGET || Boolean(wallet.hasPaidPackage || wallet.hasVip200);
+  return metRequirement && availPts >= 2;
 }
 
 function loadReferralsLocal() {
@@ -675,29 +678,45 @@ function updateOwnPointsGateUi() {
   const ownPts = Number(wallet.ownEarnedPoints || 0);
   const pct = Math.min(100, Math.round((ownPts / OWN_POINTS_UNLOCK_TARGET) * 100));
   const unlocked = isPublishingUnlocked(wallet);
+  const isAdmin = isAdminUser();
+  const availPts = Number(wallet.points || 0);
 
   if (els.ownPointsGateBox) {
     els.ownPointsGateBox.classList.toggle("is-unlocked", unlocked);
   }
   if (els.ownPointsBadge) {
-    els.ownPointsBadge.textContent = unlocked
-      ? `✓ Habilitado (${ownPts}/${OWN_POINTS_UNLOCK_TARGET} pts)`
-      : `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} pts`;
+    els.ownPointsBadge.textContent = isAdmin
+      ? `👑 Admin (${availPts} pts · Sin restricción)`
+      : unlocked
+        ? `✓ Habilitado (${ownPts}/${OWN_POINTS_UNLOCK_TARGET} pts)`
+        : `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} pts`;
     els.ownPointsBadge.className = unlocked ? "badge badge-collab" : "badge badge-founder";
   }
   if (els.modalUnlockProgressFill) {
-    els.modalUnlockProgressFill.style.width = `${pct}%`;
+    els.modalUnlockProgressFill.style.width = `${isAdmin ? 100 : pct}%`;
   }
   if (els.ownPointsGateMsg) {
-    els.ownPointsGateMsg.textContent = unlocked
-      ? "¡Objetivo cumplido! Ya alcanzaste tus 20 puntos propios, liberaste bonos pendientes y puedes subir tu ficha."
-      : `Te faltan ${Math.max(0, OWN_POINTS_UNLOCK_TARGET - ownPts)} puntos propios en la vitrina (suscribir, dar like, comentar o ver en @JeydedMusic u otros canales) para habilitar tu ficha.`;
+    if (isAdmin) {
+      els.ownPointsGateMsg.textContent =
+        "Modo Administrador (jeydedmusic@gmail.com): puedes publicar fichas sin puntos y siempre tendrán prioridad #1.";
+    } else if (ownPts >= OWN_POINTS_UNLOCK_TARGET && availPts < 2) {
+      els.ownPointsGateMsg.textContent =
+        "Ya gastaste tus puntos disponibles (0 pts). Reúne o recarga puntos en la vitrina antes de subir otra ficha; solo el Admin publica sin puntos.";
+    } else {
+      els.ownPointsGateMsg.textContent = unlocked
+        ? `¡Objetivo cumplido! Tienes ${availPts} pts disponibles para aplicar (mín. 2 pts) y publicar tu ficha.`
+        : `Te faltan ${Math.max(0, OWN_POINTS_UNLOCK_TARGET - ownPts)} puntos propios en la vitrina (o un paquete USDT) para habilitar tu ficha. Solo el Administrador publica sin puntos.`;
+    }
   }
   if (els.btnSubmitChannel) {
     els.btnSubmitChannel.disabled = !unlocked;
-    els.btnSubmitChannel.textContent = unlocked
-      ? "Publicar mi Ficha Gratis"
-      : `🔒 Reúne ${Math.max(0, OWN_POINTS_UNLOCK_TARGET - ownPts)} pts propios más para Publicar`;
+    els.btnSubmitChannel.textContent = isAdmin
+      ? "Publicar Ficha (Prioridad Admin #1)"
+      : unlocked
+        ? "Publicar mi Ficha Gratis"
+        : ownPts >= OWN_POINTS_UNLOCK_TARGET && availPts < 2
+          ? "🔒 Reúne al menos 2 pts disponibles para Publicar"
+          : `🔒 Reúne ${Math.max(0, OWN_POINTS_UNLOCK_TARGET - ownPts)} pts propios más para Publicar`;
   }
 }
 
@@ -1343,6 +1362,7 @@ async function syncWalletFromServer(handle, accessToken) {
         wallet.lockedPoints = res.lockedPoints;
       }
       if (res.hasVip200) wallet.hasVip200 = true;
+      if (res.hasPaidPackage) wallet.hasPaidPackage = true;
       saveWallet(wallet, handle);
     }
     if (res.partnerRecord) {
@@ -1680,8 +1700,12 @@ function getFilteredCreators() {
     return haystack.includes(q);
   });
 
-  // Mantener fichas regulares arriba por orden de cola/VIP y JeydedMusic integrado como opción destacada en la vitrina
+  // Prioridad #1 para fichas publicadas por el Admin, VIP/Cola en medio, y ficha base del fundador como opción fija
   return [...filtered].sort((a, b) => {
+    const aAdminCard = (Boolean(a.isAdminPriority) || (isFounderEntry(a) && String(a.id) !== "founder-main"));
+    const bAdminCard = (Boolean(b.isAdminPriority) || (isFounderEntry(b) && String(b.id) !== "founder-main"));
+    if (aAdminCard && !bAdminCard) return -1;
+    if (!aAdminCard && bAdminCard) return 1;
     if (isFounderEntry(a) && !isFounderEntry(b)) return 1;
     if (!isFounderEntry(a) && isFounderEntry(b)) return -1;
     const posA = orderedIds.get(String(a.id)) || 999999;
@@ -2196,11 +2220,17 @@ function updateFormRedeemPreview() {
   if (!els.fRedeemEquivalence) return;
 
   const { unitCost, label, requestedPts, units, usedPts, leftoverPts } = getFormRedeemCalc();
-  const founderBypass = isCurrentUserFounder();
+  const founderBypass = isAdminUser();
 
   if (requestedPts === 0) {
+    if (!founderBypass) {
+      els.fRedeemEquivalence.className = "form-eq-preview is-error";
+      els.fRedeemEquivalence.innerHTML =
+        "⚠ Para publicar tu ficha debes aplicar al menos <strong>2 puntos</strong> (ej. 10 o 20 pts). Solo el Administrador puede publicar sin puntos.";
+      return;
+    }
     els.fRedeemEquivalence.className = "form-eq-preview";
-    els.fRedeemEquivalence.innerHTML = "Sin canje inicial (<strong>0 pts</strong>). Puedes subir tu ficha y aplicar puntos después.";
+    els.fRedeemEquivalence.innerHTML = "Modo Admin (<strong>0 pts</strong>): se publica sin costo y con prioridad #1.";
     return;
   }
 
@@ -2704,6 +2734,7 @@ function finalizeApprovedPayment(order, txHash, serverRes = null) {
     wallet.points += Number(order.points || 0);
   }
   if (order.vip) wallet.hasVip200 = true;
+  wallet.hasPaidPackage = true;
   saveWallet(wallet, activeHandle);
 
   const netReceived = Number(serverRes?.amountUsdt || (order.usdt - (order.estimatedFee || 0.29)));
@@ -4234,15 +4265,21 @@ function bindEvents() {
     const formData = new FormData(els.joinForm);
     const rawHandle = String(formData.get("handle") || "").trim();
     const handle = formatHandle(rawHandle);
-    const isFounderSubmission =
-      Boolean(state.founder?.handle) &&
-      normalizeHandle(handle) === normalizeHandle(state.founder.handle);
+    const isAdminSession = isAdminUser();
+
+    if (isAdminSession && !state.oauthToken) {
+      await connectYouTubeAccount();
+      if (!state.oauthToken) {
+        showToast("Conecta tu cuenta Admin (jeydedmusic@gmail.com) para validar tus permisos sin puntos.");
+        return;
+      }
+    }
 
     const wallet = loadWallet();
-    const founderBypass = isFounderSubmission || isCurrentUserFounder();
-    if (!founderBypass && Number(wallet.ownEarnedPoints || 0) < OWN_POINTS_UNLOCK_TARGET) {
+    const founderBypass = isAdminUser();
+    if (!founderBypass && !isPublishingUnlocked(wallet)) {
       updateOwnPointsGateUi();
-      showToast(`Reúne primero ${OWN_POINTS_UNLOCK_TARGET} puntos propios en la vitrina para subir tu ficha.`);
+      showToast(`Reúne primero ${OWN_POINTS_UNLOCK_TARGET} puntos propios en la vitrina (o un paquete USDT). Solo el Admin publica sin puntos.`);
       return;
     }
 
@@ -4258,6 +4295,11 @@ function bindEvents() {
     saveUserHandle(handle);
 
     const { unitCost, label, requestedPts, units, usedPts } = getFormRedeemCalc();
+    if (!founderBypass && (requestedPts <= 0 || usedPts < 2 || units === 0)) {
+      updateFormRedeemPreview();
+      showToast(`Debes aplicar al menos 2 puntos disponibles (ej. ${unitCost} pts para 1 ${label}). Solo el Admin publica sin puntos.`);
+      return;
+    }
     if (requestedPts > 0 && units === 0) {
       updateFormRedeemPreview();
       showToast(`Necesitas al menos ${unitCost} pts para canjear 1 unidad de ${label}.`);
@@ -4271,12 +4313,12 @@ function bindEvents() {
 
     const boostLabel = usedPts > 0 && units > 0
       ? `${units} ${label}`
-      : isFounderSubmission
-        ? "Canal Fundador"
+      : founderBypass
+        ? "Prioridad Administrador #1"
         : "Vistas, Likes, Comentarios y Suscriptores";
 
     const newEntry = {
-      id: isFounderSubmission ? `founder-${Date.now()}` : `creator-${Date.now()}`,
+      id: founderBypass ? `admin-${Date.now()}` : `creator-${Date.now()}`,
       name: String(formData.get("name") || "").trim(),
       handle,
       category: String(formData.get("category") || "Música y Producción"),
@@ -4287,12 +4329,13 @@ function bindEvents() {
       invitedBy: String(formData.get("invitedBy") || "").trim(),
       openToCollab: Boolean(formData.get("openToCollab")),
       founderSubConfirmed: true,
-      tier: isFounderSubmission ? "founder" : "activo",
-      isFounder: isFounderSubmission,
+      tier: founderBypass ? "founder" : "activo",
+      isFounder: founderBypass,
+      isAdminPriority: founderBypass,
       referrals: 0,
-      karma: 1,
+      karma: founderBypass ? 100 : 1,
       effortPoints: wallet.points,
-      boostPoints: isFounderSubmission ? 999999 : usedPts,
+      boostPoints: founderBypass ? 999999 : usedPts,
       boostQuota: units,
       orderCost: usedPts,
       orderQuota: units,
@@ -4300,7 +4343,7 @@ function bindEvents() {
       orderFinished: false,
       isVip200: Boolean(wallet.hasVip200),
       createdAt: new Date().toISOString(),
-      boostedAt: isFounderSubmission || usedPts > 0 ? new Date().toISOString() : "",
+      boostedAt: founderBypass || usedPts > 0 ? new Date().toISOString() : "",
       supportsReceived: 0,
     };
 
@@ -4352,8 +4395,8 @@ function bindEvents() {
     renderPartnerSection();
 
     const qInfo = getQueueInfo(newEntry);
-    const queueMsg = isFounderSubmission
-      ? "Publicado en la vitrina."
+    const queueMsg = founderBypass
+      ? "Publicado con Prioridad Administrador #1 en la vitrina."
       : qInfo.isVip
         ? `Posición en cola: #${qInfo.pos} VIP (arriba sin límite de 30 min).`
         : qInfo.inActiveWindow
