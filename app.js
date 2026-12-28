@@ -2430,7 +2430,7 @@ function syncJoinPlatformUi() {
   if (els.fTikTokCompensateNote) els.fTikTokCompensateNote.classList.toggle("hidden", !isTikTok);
   if (els.fRedeemType) {
     els.fRedeemType.innerHTML = isTikTok
-      ? '<option value="1|Vistas TikTok 15s">🎵 Vistas TikTok 15s (1 pt c/u · Doble rendimiento)</option>'
+      ? '<option value="0.3333|Vistas TikTok 15s|3">🎵 Vistas TikTok 15s (1 pt = 3 vistas)</option>'
       : [
           '<option value="2|Vistas Reales">👁️ Vistas Reales YouTube (2 pts c/u)</option>',
           '<option value="3|Likes Reales">👍 Likes Reales YouTube (3 pts c/u)</option>',
@@ -2442,13 +2442,25 @@ function syncJoinPlatformUi() {
 }
 
 function getFormRedeemCalc() {
-  const [unitStr, label] = String(els.fRedeemType?.value || "2|Vistas Reales").split("|");
-  const unitCost = Math.max(1, Number(unitStr || 2));
+  const [unitStr, label, perPtStr] = String(els.fRedeemType?.value || "2|Vistas Reales").split("|");
+  const perPt = Math.max(0, Number(perPtStr || 0));
   const requestedPts = Math.max(0, Math.floor(Number(els.fRedeemPoints?.value || 0)));
+  if (perPt > 1) {
+    return {
+      unitCost: 1,
+      perPt,
+      label,
+      requestedPts,
+      units: requestedPts * perPt,
+      usedPts: requestedPts,
+      leftoverPts: 0,
+    };
+  }
+  const unitCost = Math.max(1, Number(unitStr || 2));
   const units = Math.floor(requestedPts / unitCost);
   const usedPts = units * unitCost;
   const leftoverPts = requestedPts - usedPts;
-  return { unitCost, label, requestedPts, units, usedPts, leftoverPts };
+  return { unitCost, perPt: 1, label, requestedPts, units, usedPts, leftoverPts };
 }
 
 function updateFormRedeemPreview() {
@@ -2480,7 +2492,7 @@ function updateFormRedeemPreview() {
     return;
   }
 
-  const { unitCost, label, requestedPts, units, usedPts, leftoverPts } = getFormRedeemCalc();
+  const { unitCost, perPt, label, requestedPts, units, usedPts, leftoverPts } = getFormRedeemCalc();
   const minPts = String(els.fPlatform?.value || "youtube").toLowerCase() === "tiktok" ? 1 : 2;
 
   if (requestedPts === 0) {
@@ -2504,9 +2516,11 @@ function updateFormRedeemPreview() {
   const insufficient = !founderBypass && usedPts > wallet.points;
   els.fRedeemEquivalence.className = insufficient ? "form-eq-preview is-error" : "form-eq-preview";
   const leftoverNote =
-    leftoverPts > 0
-      ? ` (se usan <strong>${usedPts} pts</strong> y ${leftoverPts} pt${leftoverPts > 1 ? "s" : ""} queda${leftoverPts > 1 ? "n" : ""} en tu saldo)`
-      : ` (${usedPts} pts exactos)`;
+    perPt > 1
+      ? ` (${usedPts.toLocaleString("es")} pts exactos · ${perPt} vistas por punto)`
+      : leftoverPts > 0
+        ? ` (se usan <strong>${usedPts} pts</strong> y ${leftoverPts} pt${leftoverPts > 1 ? "s" : ""} queda${leftoverPts > 1 ? "n" : ""} en tu saldo)`
+        : ` (${usedPts} pts exactos)`;
 
   els.fRedeemEquivalence.innerHTML = insufficient
     ? `⚠ <strong>${requestedPts} pts</strong> equivalen a <strong>${units} ${escapeHtml(label)}</strong>, pero tienes <strong>${wallet.points} pts disponibles</strong>.`
@@ -2849,7 +2863,7 @@ function openPaymentModal(pack) {
   }
 
   const viewsEq = Math.floor(pack.points / 2);
-  const tiktokViewsEq = pack.points;
+  const tiktokViewsEq = pack.points * 3;
   const likesEq = Math.floor(pack.points / 3);
   const commentsEq = Math.floor(pack.points / 5);
   const permanencyRule = pack.vip
@@ -2860,7 +2874,7 @@ function openPaymentModal(pack) {
     els.payBreakdownBox.innerHTML = `
       <div><strong>Desglose de ${pack.points.toLocaleString("es")} puntos (elige YouTube o TikTok al crear tu ficha):</strong></div>
       <div>• <strong>YouTube:</strong> hasta <strong>${pack.subsEq.toLocaleString("es")} suscriptores</strong> (10 pts) · <strong>${commentsEq.toLocaleString("es")} comentarios</strong> (5 pts) · <strong>${likesEq.toLocaleString("es")} likes</strong> (3 pts) · <strong>${viewsEq.toLocaleString("es")} vistas</strong> (2 pts)</div>
-      <div>• <strong>TikTok (Solo Vistas 15s · Doble rendimiento):</strong> hasta <strong>${tiktokViewsEq.toLocaleString("es")} vistas reales</strong> (1 pt c/u para compensar que no incluye likes ni comentarios)</div>
+      <div>• <strong>TikTok (Solo Vistas 15s · 3 vistas/pt):</strong> hasta <strong>${tiktokViewsEq.toLocaleString("es")} vistas reales</strong> (1 pt = 3 vistas para compensar que no incluye likes ni comentarios)</div>
       <div style="margin-top:0.25rem;color:var(--text);">${permanencyRule}</div>
     `;
   }
