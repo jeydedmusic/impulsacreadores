@@ -947,7 +947,10 @@ function updateRoleTabsUi() {
     els.publicPartnerFullBanner.classList.toggle("hidden", isPartner || !isFull);
   }
   if (els.btnPublicPartnerApply) {
-    els.btnPublicPartnerApply.classList.toggle("hidden", isPartner || isFull);
+    els.btnPublicPartnerApply.classList.toggle("hidden", isPartner);
+    els.btnPublicPartnerApply.textContent = isFull
+      ? "🔥 Programa de Socios · Ver Beneficios"
+      : "🔥 Programa de Socios · Beneficios y Cupo";
   }
   if (els.btnPublicOpenPartnerPanel) {
     els.btnPublicOpenPartnerPanel.classList.toggle("hidden", !isPartner);
