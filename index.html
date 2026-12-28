@@ -623,6 +623,27 @@
               <div id="affPayoutStatus" class="api-verify-status hidden" aria-live="polite"></div>
             </div>
 
+            <!-- Referidos del Socio (Priorizados por quienes gastan dinero en la app) -->
+            <div class="affiliate-card">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0.5rem;">
+                <h3 style="margin:0;">Tus Referidos y Comisiones (Prioridad por Gasto)</h3>
+                <span id="partnerReferralsCountBadge" class="badge badge-collab">0 referidos</span>
+              </div>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Referido</th>
+                      <th>Puntos</th>
+                      <th>Gastado en la app</th>
+                      <th>Generado para ti (20%)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="partnerReferralsBody"></tbody>
+                </table>
+              </div>
+            </div>
+
             <!-- Centro de Recursos de Marca (Logos oficiales descargables) -->
             <div class="affiliate-card">
               <h3 style="margin:0;">Centro de Recursos de Marca (Logotipos Oficiales)</h3>
@@ -788,7 +809,7 @@
       </div>
 
       <div id="partnerFullNotice" class="admin-payout-alert hidden" style="margin-bottom:0.85rem;">
-        Por los momentos no hay cupos disponibles para socios. Pronto se estarán habilitando nuevos cupos.
+        Por los momentos no hay cupos disponibles para socios. Regístrate abajo para quedar en espera hasta tener cupos disponibles.
       </div>
 
       <form id="affJoinForm" class="join-form">
@@ -807,10 +828,10 @@
           <input id="affBep20" type="text" required placeholder="0x..." />
         </div>
         <p class="muted" style="margin:0;font-size:0.82rem;">
-          20% automático en USDT por cada pago referido · Retiros semanales desde 20 USDT · Inactividad de 30 días libera el cupo. El administrador aprobará tu activación si hay cupo disponible.
+          Si hay cupo disponible te activas automáticamente de inmediato como Socio. Si está lleno, quedas en lista de espera hasta habilitarse cupos.
         </p>
         <div id="affApplyStatus" class="api-verify-status hidden" aria-live="polite"></div>
-        <button id="btnAffJoin" type="submit" class="btn btn-primary">Enviar Solicitud de Socio</button>
+        <button id="btnAffJoin" type="submit" class="btn btn-primary">Activar Cupo de Socio</button>
       </form>
     </div>
   </div>

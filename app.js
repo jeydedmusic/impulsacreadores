@@ -202,6 +202,8 @@ const els = {
   affEditBep20: document.getElementById("affEditBep20"),
   btnAffRequestPayout: document.getElementById("btnAffRequestPayout"),
   affPayoutStatus: document.getElementById("affPayoutStatus"),
+  partnerReferralsCountBadge: document.getElementById("partnerReferralsCountBadge"),
+  partnerReferralsBody: document.getElementById("partnerReferralsBody"),
   partnerScriptsList: document.getElementById("partnerScriptsList"),
   adminSection: document.getElementById("adminSection"),
   adminPayoutAlert: document.getElementById("adminPayoutAlert"),
@@ -526,7 +528,10 @@ function registerPendingReferralLocal(inviterHandle, invitedHandle = "") {
       inviter: formatHandle(invClean),
       invited: formatHandle(userClean),
       status: "in_process",
+      points: 0,
       pointsGenerated: 0,
+      spentUsdt: 0,
+      commissionUsdt: 0,
       createdAt: new Date().toISOString(),
     });
     saveReferralsLocal(list);
@@ -540,6 +545,31 @@ function registerPendingReferralLocal(inviterHandle, invitedHandle = "") {
     affList[aIdx].lastActivityAt = new Date().toISOString();
     saveAffiliatesLocal(affList);
   }
+
+  if (state.creatorsApiUrl && state.apiAvailable) {
+    syncApiAction({
+      action: "register_referral",
+      inviter: formatHandle(invClean),
+      invited: formatHandle(userClean),
+    });
+  }
+}
+
+function syncLocalReferralPoints(invitedHandle, ownPoints) {
+  const cleanInvited = normalizeHandle(invitedHandle);
+  if (!cleanInvited) return;
+  const refs = loadReferralsLocal();
+  let changed = false;
+  refs.forEach((r) => {
+    if (normalizeHandle(r.invited) === cleanInvited) {
+      const nextPts = Math.max(Number(r.points || 0), Number(ownPoints || 0));
+      if (nextPts !== Number(r.points || 0)) {
+        r.points = nextPts;
+        changed = true;
+      }
+    }
+  });
+  if (changed) saveReferralsLocal(refs);
 }
 
 function processDoubleReferralReleaseLocal(wallet) {
@@ -577,6 +607,7 @@ function processDoubleReferralReleaseLocal(wallet) {
           !updatedRef
         ) {
           r.status = "completed";
+          r.points = Math.max(Number(r.points || 0), Number(wallet.ownEarnedPoints || LOCKED_REFERRAL_BONUS));
           r.pointsGenerated = LOCKED_REFERRAL_BONUS;
           r.unlockedAt = new Date().toISOString();
           updatedRef = true;
@@ -587,7 +618,10 @@ function processDoubleReferralReleaseLocal(wallet) {
           inviter: formatHandle(inviterClean),
           invited: formatHandle(activeClean || "creador"),
           status: "completed",
+          points: Math.max(Number(wallet.ownEarnedPoints || 0), LOCKED_REFERRAL_BONUS),
           pointsGenerated: LOCKED_REFERRAL_BONUS,
+          spentUsdt: 0,
+          commissionUsdt: 0,
           createdAt: new Date().toISOString(),
           unlockedAt: new Date().toISOString(),
         });
@@ -732,6 +766,9 @@ function creditVerifiedPoints(creatorId, amount, markTodaySupport = true, author
   const releaseRes = processDoubleReferralReleaseLocal(wallet);
   wallet = releaseRes.wallet;
   saveWallet(wallet);
+  if (wallet.referredBy || state.referredBy) {
+    syncLocalReferralPoints(getActiveIdentityHandle(), wallet.ownEarnedPoints);
+  }
 
   if (releaseRes.unlockedNow && releaseRes.bonusAdded > 0) {
     showToast(`🎉 ¡Completaste 20 pts propios! Se liberaron +${releaseRes.bonusAdded} pts bloqueados para ti y +20 pts para ${formatHandle(releaseRes.inviterClean)}.`);
@@ -826,12 +863,24 @@ function detectReferralParam() {
   }
 }
 
+function applyServerAffiliateStats(stats) {
+  if (!stats || typeof stats !== "object") return;
+  state.serverAffiliateStats = stats;
+  if (typeof stats.cap === "number" && stats.cap > 0) {
+    const cfg = loadAffiliateConfigLocal();
+    cfg.initialCap = stats.cap;
+    saveAffiliateConfigLocal(cfg);
+    state.affiliateConfig.initialCap = stats.cap;
+  }
+}
+
 async function fetchRemoteCreatorsWithCache(apiUrl) {
   try {
     const cachedRaw = localStorage.getItem(API_CACHE_KEY);
     if (cachedRaw) {
       const cached = JSON.parse(cachedRaw);
       if (Date.now() - cached.ts < API_CACHE_TTL_MS && Array.isArray(cached.creators)) {
+        if (cached.affiliateStats) applyServerAffiliateStats(cached.affiliateStats);
         return cached.creators;
       }
     }
@@ -841,9 +890,13 @@ async function fetchRemoteCreatorsWithCache(apiUrl) {
 
   const res = await fetch(apiUrl);
   const data = await res.json();
+  if (data.affiliateStats) applyServerAffiliateStats(data.affiliateStats);
   const list = Array.isArray(data.creators) ? data.creators : [];
   try {
-    localStorage.setItem(API_CACHE_KEY, JSON.stringify({ ts: Date.now(), creators: list }));
+    localStorage.setItem(
+      API_CACHE_KEY,
+      JSON.stringify({ ts: Date.now(), creators: list, affiliateStats: data.affiliateStats || null })
+    );
   } catch {
     // Ignorar
   }
@@ -922,8 +975,15 @@ function switchView(viewName) {
     btn.classList.toggle("active", btn.getAttribute("data-view") === target);
   });
 
-  if (target === "partner") renderPartnerSection();
-  if (target === "admin") renderAdminSection();
+  if (target === "partner") {
+    renderPartnerSection();
+    const myHandle = normalizeHandle(state.handle || state.viewerChannelTitle || "");
+    if (myHandle) syncWalletFromServer(myHandle, { silent: true });
+  }
+  if (target === "admin") {
+    renderAdminSection();
+    if (typeof refreshAdminFromServer === "function") refreshAdminFromServer({ silent: true });
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -937,7 +997,8 @@ function updateRoleTabsUi() {
   const cfg = loadAffiliateConfigLocal();
   const list = pruneInactiveAffiliates(loadAffiliatesLocal());
   const cap = Number(cfg.initialCap || 2);
-  const activeCount = list.filter((a) => a.status === "active").length;
+  const localActiveCount = list.filter((a) => a.status === "active").length;
+  const activeCount = Math.max(localActiveCount, Number(state.serverAffiliateStats?.activeCount || 0));
   const isFull = activeCount >= cap;
 
   if (els.publicPartnerSlotDesc) {
@@ -1241,6 +1302,12 @@ async function syncWalletFromServer(handle, accessToken) {
       list.unshift(res.partnerRecord);
       saveAffiliatesLocal(list);
     }
+    if (Array.isArray(res.partnerReferrals)) {
+      const cleanH = normalizeHandle(handle);
+      const others = loadReferralsLocal().filter((r) => normalizeHandle(r.inviter) !== cleanH);
+      saveReferralsLocal([...res.partnerReferrals, ...others]);
+    }
+    if (res.affiliateStats) applyServerAffiliateStats(res.affiliateStats);
     renderWalletAndStats();
     renderMyChannelPanel();
     updateRoleTabsUi();
@@ -1347,6 +1414,9 @@ async function connectYouTubeAccount() {
     renderPartnerSection();
     renderAdminSection();
     await syncWalletFromServer(handle, token);
+    if (isAdminUser()) {
+      await refreshAdminFromServer({ silent: true });
+    }
     showToast(`✓ Conectado con YouTube: ${handle}`);
     return token;
   } catch (err) {
@@ -2603,7 +2673,10 @@ function finalizeApprovedPayment(order, txHash, serverRes = null) {
 
   const refH = wallet.referredBy || state.referredBy;
   if (refH && !serverRes) {
-    recordLocalAffiliatePayment(refH, order.usdt);
+    recordLocalAffiliatePayment(refH, order.usdt, activeHandle);
+  } else if (refH && serverRes) {
+    // Asegura reflejo local inmediato del gasto del referido en el panel si se prueba en la misma sesión
+    recordLocalAffiliatePayment(refH, order.usdt, activeHandle, true);
   }
 
   if (els.payStatusBadge) {
@@ -2771,18 +2844,47 @@ function pruneInactiveAffiliates(list) {
   return next;
 }
 
-function recordLocalAffiliatePayment(inviterHandle, usdtAmount) {
+function recordLocalAffiliatePayment(inviterHandle, usdtAmount, buyerHandle = "", referralOnly = false) {
   const clean = normalizeHandle(inviterHandle);
   if (!clean) return;
-  const list = loadAffiliatesLocal();
-  const idx = list.findIndex((a) => normalizeHandle(a.handle) === clean && a.status === "active");
-  if (idx !== -1) {
-    const rate = Number(state.affiliateConfig?.commissionRate || 0.2);
-    list[idx].paidCount = Number(list[idx].paidCount || 0) + 1;
-    list[idx].volumeUsdt = Number(list[idx].volumeUsdt || 0) + Number(usdtAmount || 0);
-    list[idx].balanceUsdt = Number(list[idx].balanceUsdt || 0) + Number(usdtAmount || 0) * rate;
-    list[idx].lastActivityAt = new Date().toISOString();
-    saveAffiliatesLocal(list);
+  const rate = Number(state.affiliateConfig?.commissionRate || 0.2);
+  const amountNum = Number(usdtAmount || 0);
+  const commissionNum = amountNum * rate;
+
+  if (!referralOnly) {
+    const list = loadAffiliatesLocal();
+    const idx = list.findIndex((a) => normalizeHandle(a.handle) === clean && a.status === "active");
+    if (idx !== -1) {
+      list[idx].paidCount = Number(list[idx].paidCount || 0) + 1;
+      list[idx].volumeUsdt = Number(list[idx].volumeUsdt || 0) + amountNum;
+      list[idx].balanceUsdt = Number(list[idx].balanceUsdt || 0) + commissionNum;
+      list[idx].lastActivityAt = new Date().toISOString();
+      saveAffiliatesLocal(list);
+    }
+  }
+
+  const buyerClean = normalizeHandle(buyerHandle);
+  if (buyerClean && buyerClean !== clean) {
+    const refs = loadReferralsLocal();
+    let rIdx = refs.findIndex(
+      (r) => normalizeHandle(r.inviter) === clean && normalizeHandle(r.invited) === buyerClean
+    );
+    if (rIdx === -1) {
+      refs.unshift({
+        inviter: formatHandle(clean),
+        invited: formatHandle(buyerClean),
+        status: "in_process",
+        points: 0,
+        pointsGenerated: 0,
+        spentUsdt: amountNum,
+        commissionUsdt: commissionNum,
+        createdAt: new Date().toISOString(),
+      });
+    } else {
+      refs[rIdx].spentUsdt = Number(refs[rIdx].spentUsdt || 0) + amountNum;
+      refs[rIdx].commissionUsdt = Number(refs[rIdx].commissionUsdt || 0) + commissionNum;
+    }
+    saveReferralsLocal(refs);
   }
 }
 
@@ -2864,6 +2966,37 @@ function renderPartnerSection() {
   if (els.affMetricBal) els.affMetricBal.textContent = `$${Number(myPartner.balanceUsdt || 0).toFixed(2)} USDT`;
   if (els.affEditBep20 && !els.affEditBep20.value) els.affEditBep20.value = myPartner.bep20Wallet || "";
 
+  const sortedRefs = [...allRefs].sort((a, b) => {
+    const spentDiff = Number(b.spentUsdt || 0) - Number(a.spentUsdt || 0);
+    if (Math.abs(spentDiff) > 0.0001) return spentDiff;
+    const ptsDiff = Number(b.points || b.pointsGenerated || 0) - Number(a.points || a.pointsGenerated || 0);
+    if (ptsDiff !== 0) return ptsDiff;
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  });
+
+  if (els.partnerReferralsCountBadge) {
+    els.partnerReferralsCountBadge.textContent = `${sortedRefs.length} referido${sortedRefs.length === 1 ? "" : "s"}`;
+  }
+  if (els.partnerReferralsBody) {
+    els.partnerReferralsBody.innerHTML =
+      sortedRefs.length === 0
+        ? '<tr><td colspan="4" class="muted">Aún no tienes referidos registrados. Comparte tu enlace único arriba.</td></tr>'
+        : "";
+    sortedRefs.forEach((r) => {
+      const tr = document.createElement("tr");
+      const pts = Number(r.points || r.pointsGenerated || 0);
+      const spent = Number(r.spentUsdt || 0);
+      const comm = Number(r.commissionUsdt || (spent > 0 ? spent * 0.2 : 0));
+      tr.innerHTML = `
+        <td><strong>${escapeHtml(r.invited || "@creador")}</strong></td>
+        <td>${pts.toLocaleString("es")} pts</td>
+        <td>$${spent.toFixed(2)} USDT</td>
+        <td style="${comm > 0 ? "color:var(--gold);font-weight:700;" : "color:var(--muted);"}">+$${comm.toFixed(2)} USDT</td>
+      `;
+      els.partnerReferralsBody.appendChild(tr);
+    });
+  }
+
   if (els.partnerScriptsList) {
     els.partnerScriptsList.innerHTML = "";
     buildPartnerScripts(refUrl).forEach((s) => {
@@ -2893,7 +3026,8 @@ function openPartnerApplyModal() {
   const cfg = loadAffiliateConfigLocal();
   const list = pruneInactiveAffiliates(loadAffiliatesLocal());
   const cap = Number(cfg.initialCap || 2);
-  const activeCount = list.filter((a) => a.status === "active").length;
+  const localActiveCount = list.filter((a) => a.status === "active").length;
+  const activeCount = Math.max(localActiveCount, Number(state.serverAffiliateStats?.activeCount || 0));
   const isFull = activeCount >= cap;
 
   if (els.partnerApplySlotText) {
@@ -2903,7 +3037,11 @@ function openPartnerApplyModal() {
     els.partnerFullNotice.classList.toggle("hidden", !isFull);
   }
   if (els.affJoinForm) {
-    els.affJoinForm.classList.toggle("hidden", isFull);
+    els.affJoinForm.classList.remove("hidden");
+  }
+  const btnJoin = document.getElementById("btnAffJoin");
+  if (btnJoin) {
+    btnJoin.textContent = isFull ? "Entrar en Lista de Espera" : "Activar Cupo de Socio ahora";
   }
   if (els.affApplyStatus) els.affApplyStatus.classList.add("hidden");
   const activeHandle = getActiveIdentityHandle();
@@ -2918,11 +3056,8 @@ async function handleAffiliateJoin(e) {
   const cfg = loadAffiliateConfigLocal();
   const list = pruneInactiveAffiliates(loadAffiliatesLocal());
   const cap = Number(cfg.initialCap || 2);
-  const activeCount = list.filter((a) => a.status === "active").length;
-  if (activeCount >= cap) {
-    openPartnerApplyModal();
-    return;
-  }
+  const localActiveCount = list.filter((a) => a.status === "active").length;
+  const activeCount = Math.max(localActiveCount, Number(state.serverAffiliateStats?.activeCount || 0));
 
   const name = String(els.affName?.value || "").trim();
   const handle = formatHandle(els.affHandle?.value || state.ytUser?.handle || "");
@@ -2932,6 +3067,9 @@ async function handleAffiliateJoin(e) {
     showBoxStatus(els.affApplyStatus, "Ingresa nombre, @usuario y una billetera BEP-20 válida (0x + 40 caracteres).", true);
     return;
   }
+
+  let assignedStatus = activeCount < cap ? "active" : "waitlist";
+  let serverRecord = null;
 
   if (state.creatorsApiUrl && state.apiAvailable) {
     const res = await syncApiAction({
@@ -2944,33 +3082,49 @@ async function handleAffiliateJoin(e) {
       showBoxStatus(els.affApplyStatus, res.error || "No se pudo registrar la solicitud de socio.", true);
       return;
     }
+    if (res && res.status) assignedStatus = res.status;
+    if (res && res.partnerRecord) serverRecord = res.partnerRecord;
+    if (res && typeof res.cap === "number") {
+      applyServerAffiliateStats({ cap: res.cap, activeCount: Number(res.activeCount || 0) });
+    }
   }
 
   const next = list.filter((a) => normalizeHandle(a.handle) !== normalizeHandle(handle));
-  next.unshift({
-    name,
-    handle,
-    bep20Wallet,
-    registrations: 0,
-    inProcessCount: 0,
-    completedCount: 0,
-    pointsGenerated: 0,
-    paidCount: 0,
-    volumeUsdt: 0,
-    balanceUsdt: 0,
-    paidTotalUsdt: 0,
-    status: "pending",
-    createdAt: new Date().toISOString(),
-    lastActivityAt: new Date().toISOString(),
-    payoutRequestedAt: "",
-  });
+  next.unshift(
+    serverRecord || {
+      name,
+      handle,
+      bep20Wallet,
+      registrations: 0,
+      inProcessCount: 0,
+      completedCount: 0,
+      pointsGenerated: 0,
+      paidCount: 0,
+      volumeUsdt: 0,
+      balanceUsdt: 0,
+      paidTotalUsdt: 0,
+      status: assignedStatus,
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+      payoutRequestedAt: "",
+    }
+  );
   saveAffiliatesLocal(next);
   saveUserHandle(handle);
-  showBoxStatus(
-    els.affApplyStatus,
-    "✓ Solicitud enviada. El administrador aprobará tu perfil de Socio para habilitar tu panel privado."
-  );
+  updateRoleTabsUi();
+  renderPartnerSection();
   renderAdminSection();
+
+  if (assignedStatus === "active") {
+    if (els.partnerApplyModal) els.partnerApplyModal.classList.add("hidden");
+    switchView("partner");
+    showToast("✓ ¡Cupo disponible asignado! Ya eres Socio activo y tu panel está habilitado.");
+  } else {
+    showBoxStatus(
+      els.affApplyStatus,
+      "⏳ Por los momentos no hay cupos disponibles. Quedaste en lista de espera hasta tener cupos disponibles."
+    );
+  }
 }
 
 async function handleSaveAffiliateBinance(e) {
@@ -3070,6 +3224,7 @@ function renderAdminSection() {
       const tr = document.createElement("tr");
       const statusMap = {
         active: "Activo",
+        waitlist: "En espera",
         pending: "Pendiente",
         suspended: "Suspendido",
         inactive_released: "Liberado (30d)",
@@ -3259,6 +3414,9 @@ async function handleAdminDeleteAffiliate(aff) {
   renderPartnerSection();
   renderAdminSection();
   showToast(`Socio ${aff.handle} eliminado.`);
+  if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
+    await refreshAdminFromServer({ silent: true });
+  }
 }
 
 async function handleAdminMarkPaid(aff) {
@@ -3289,7 +3447,7 @@ async function handleAdminMarkPaid(aff) {
   showToast(`✓ Registrado como "Pagado manualmente" ($${amount.toFixed(2)} USDT a ${aff.handle}).`);
 }
 
-async function refreshAdminFromServer() {
+async function refreshAdminFromServer(opts = {}) {
   if (!isAdminUser() || !state.creatorsApiUrl || !state.apiAvailable || !state.oauthToken) {
     renderAdminSection();
     return;
@@ -3302,15 +3460,15 @@ async function refreshAdminFromServer() {
     if (Array.isArray(res.affiliates)) saveAffiliatesLocal(res.affiliates);
     if (Array.isArray(res.payments)) saveLocalPayments(res.payments);
     if (typeof res.affiliateCap === "number") {
-      const cfg = loadAffiliateConfigLocal();
-      cfg.initialCap = res.affiliateCap;
-      saveAffiliateConfigLocal(cfg);
-      state.affiliateConfig.initialCap = res.affiliateCap;
+      const activeCount = Array.isArray(res.affiliates)
+        ? res.affiliates.filter((a) => a.status === "active").length
+        : 0;
+      applyServerAffiliateStats({ cap: res.affiliateCap, activeCount });
     }
     updateRoleTabsUi();
     renderPartnerSection();
     renderAdminSection();
-    showToast("✓ Datos del panel administrativo sincronizados.");
+    if (!opts.silent) showToast("✓ Datos del panel administrativo sincronizados.");
   }
 }
 

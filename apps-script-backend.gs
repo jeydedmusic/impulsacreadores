@@ -112,11 +112,45 @@ const AFFILIATE_HEADERS = [
   "LastPaidAt"
 ];
 
+const REFERRAL_HEADERS = [
+  "InviterHandle",
+  "InvitedHandle",
+  "Estado",
+  "Puntos",
+  "GastadoUSDT",
+  "ComisionUSDT",
+  "CreatedAt",
+  "UpdatedAt"
+];
+
+function ensureHeaders(sheet, expectedHeaders) {
+  if (!sheet || !expectedHeaders || !expectedHeaders.length) return;
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(expectedHeaders);
+    return;
+  }
+  const lastCol = sheet.getLastColumn();
+  if (lastCol < expectedHeaders.length) {
+    const missing = expectedHeaders.slice(lastCol);
+    sheet.getRange(1, lastCol + 1, 1, missing.length).setValues([missing]);
+  }
+}
+
+function setupSheets() {
+  getSheet();
+  getVerifySheet();
+  getWalletSheet();
+  getPaymentsSheet();
+  getAffiliatesSheet();
+  getReferralsSheet();
+  return "Hojas y columnas de ImpulsaCreadores listas.";
+}
+
 function getPaymentsSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName("Pagos_USDT");
   if (!sheet) sheet = ss.insertSheet("Pagos_USDT");
-  if (sheet.getLastRow() === 0) sheet.appendRow(PAYMENT_HEADERS);
+  ensureHeaders(sheet, PAYMENT_HEADERS);
   return sheet;
 }
 
@@ -124,8 +158,150 @@ function getAffiliatesSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName("Socios_Marketing");
   if (!sheet) sheet = ss.insertSheet("Socios_Marketing");
-  if (sheet.getLastRow() === 0) sheet.appendRow(AFFILIATE_HEADERS);
+  ensureHeaders(sheet, AFFILIATE_HEADERS);
   return sheet;
+}
+
+function getReferralsSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName("Referidos_Socios");
+  if (!sheet) sheet = ss.insertSheet("Referidos_Socios");
+  ensureHeaders(sheet, REFERRAL_HEADERS);
+  return sheet;
+}
+
+function countActiveAffiliatesServer() {
+  const aRows = getAffiliatesSheet().getDataRange().getValues();
+  let count = 0;
+  for (let i = 1; i < aRows.length; i++) {
+    if (String(aRows[i][4] || "") === "active") count++;
+  }
+  return count;
+}
+
+function promoteWaitlistPartnersServer() {
+  const aSheet = getAffiliatesSheet();
+  const aRows = aSheet.getDataRange().getValues();
+  const cap = getAffiliateCap();
+  let activeCount = 0;
+  for (let i = 1; i < aRows.length; i++) {
+    if (String(aRows[i][4] || "") === "active") activeCount++;
+  }
+  if (activeCount >= cap) return 0;
+  let promoted = 0;
+  const nowIso = new Date().toISOString();
+  for (let i = 1; i < aRows.length && activeCount < cap; i++) {
+    if (String(aRows[i][4] || "") === "waitlist") {
+      aSheet.getRange(i + 1, 5).setValue("active");
+      aSheet.getRange(i + 1, 11).setValue(nowIso);
+      activeCount++;
+      promoted++;
+    }
+  }
+  return promoted;
+}
+
+function getPartnerReferralsServer(inviterHandle) {
+  const cleanInviter = normalizeHandle(inviterHandle);
+  if (!cleanInviter) return [];
+  const rRows = getReferralsSheet().getDataRange().getValues();
+  const list = [];
+  for (let i = 1; i < rRows.length; i++) {
+    if (normalizeHandle(rRows[i][0]) === cleanInviter) {
+      list.push({
+        inviter: String(rRows[i][0]),
+        invited: String(rRows[i][1]),
+        status: String(rRows[i][2] || "in_process"),
+        points: Number(rRows[i][3] || 0),
+        pointsGenerated: Number(rRows[i][3] || 0),
+        spentUsdt: Number(rRows[i][4] || 0),
+        commissionUsdt: Number(rRows[i][5] || 0),
+        createdAt: String(rRows[i][6] || ""),
+        updatedAt: String(rRows[i][7] || "")
+      });
+    }
+  }
+  list.sort(function (a, b) {
+    const spentDiff = Number(b.spentUsdt || 0) - Number(a.spentUsdt || 0);
+    if (Math.abs(spentDiff) > 0.0001) return spentDiff;
+    const ptsDiff = Number(b.points || 0) - Number(a.points || 0);
+    if (ptsDiff !== 0) return ptsDiff;
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  });
+  return list;
+}
+
+function upsertReferralProgressServer(inviterHandle, invitedHandle, opts) {
+  const cleanInviter = normalizeHandle(inviterHandle);
+  const cleanInvited = normalizeHandle(invitedHandle);
+  if (!cleanInviter || !cleanInvited || cleanInviter === cleanInvited) return;
+  const o = opts || {};
+  const rSheet = getReferralsSheet();
+  const rRows = rSheet.getDataRange().getValues();
+  const nowIso = new Date().toISOString();
+  let foundRow = -1;
+  for (let i = 1; i < rRows.length; i++) {
+    if (normalizeHandle(rRows[i][0]) === cleanInviter && normalizeHandle(rRows[i][1]) === cleanInvited) {
+      foundRow = i + 1;
+      break;
+    }
+  }
+  let isNew = false;
+  if (foundRow === -1) {
+    isNew = true;
+    const initPts = Math.max(0, Number(o.points || 0) + Number(o.addPoints || 0));
+    const initSpent = Math.max(0, Number(o.addSpentUsdt || 0));
+    const initComm = Math.max(0, Number(o.addCommissionUsdt || 0));
+    const initStatus = o.status || (initPts >= 20 ? "completed" : "in_process");
+    rSheet.appendRow([
+      "@" + cleanInviter,
+      "@" + cleanInvited,
+      initStatus,
+      initPts,
+      initSpent,
+      initComm,
+      nowIso,
+      nowIso
+    ]);
+  } else {
+    const rowVals = rRows[foundRow - 1];
+    const nextPts = o.points !== undefined
+      ? Math.max(Number(rowVals[3] || 0), Number(o.points || 0))
+      : Number(rowVals[3] || 0) + Number(o.addPoints || 0);
+    const nextSpent = Number(rowVals[4] || 0) + Number(o.addSpentUsdt || 0);
+    const nextComm = Number(rowVals[5] || 0) + Number(o.addCommissionUsdt || 0);
+    const nextStatus = o.status || (nextPts >= 20 ? "completed" : String(rowVals[2] || "in_process"));
+    rSheet.getRange(foundRow, 3).setValue(nextStatus);
+    rSheet.getRange(foundRow, 4).setValue(nextPts);
+    rSheet.getRange(foundRow, 5).setValue(nextSpent);
+    rSheet.getRange(foundRow, 6).setValue(nextComm);
+    rSheet.getRange(foundRow, 8).setValue(nowIso);
+  }
+
+  // Sincroniza totales de referidos en Socios_Marketing
+  const partnerRefs = getPartnerReferralsServer(cleanInviter);
+  let inProc = 0;
+  let comp = 0;
+  let ptsSum = 0;
+  partnerRefs.forEach(function (pr) {
+    if (pr.status === "completed") comp++;
+    else inProc++;
+    ptsSum += Number(pr.points || 0);
+  });
+  const aSheet = getAffiliatesSheet();
+  const aRows = aSheet.getDataRange().getValues();
+  for (let j = 1; j < aRows.length; j++) {
+    if (normalizeHandle(aRows[j][0]) === cleanInviter) {
+      if (isNew || partnerRefs.length > 0) {
+        aSheet.getRange(j + 1, 6).setValue(partnerRefs.length);
+        aSheet.getRange(j + 1, 13).setValue(inProc);
+        aSheet.getRange(j + 1, 14).setValue(comp);
+        aSheet.getRange(j + 1, 15).setValue(ptsSum);
+      }
+      aSheet.getRange(j + 1, 11).setValue(nowIso);
+      break;
+    }
+  }
 }
 
 function getAffiliateCap() {
@@ -267,9 +443,10 @@ function pruneInactiveAffiliatesServer() {
   }
 }
 
-function creditAffiliateCommission(inviterHandle, usdtAmount) {
+function creditAffiliateCommission(inviterHandle, usdtAmount, buyerHandle) {
   const clean = normalizeHandle(inviterHandle);
   if (!clean) return;
+  const commission = Number(usdtAmount || 0) * 0.2;
   const aSheet = getAffiliatesSheet();
   const rows = aSheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
@@ -277,13 +454,18 @@ function creditAffiliateCommission(inviterHandle, usdtAmount) {
       const prevPays = Number(rows[i][6] || 0);
       const prevVol = Number(rows[i][7] || 0);
       const prevBal = Number(rows[i][8] || 0);
-      const commission = Number(usdtAmount || 0) * 0.2;
       aSheet.getRange(i + 1, 7).setValue(prevPays + 1);
       aSheet.getRange(i + 1, 8).setValue(prevVol + Number(usdtAmount || 0));
       aSheet.getRange(i + 1, 9).setValue(prevBal + commission);
       aSheet.getRange(i + 1, 11).setValue(new Date().toISOString());
       break;
     }
+  }
+  if (buyerHandle) {
+    upsertReferralProgressServer(clean, buyerHandle, {
+      addSpentUsdt: Number(usdtAmount || 0),
+      addCommissionUsdt: commission
+    });
   }
 }
 
@@ -294,9 +476,7 @@ function getApiKey() {
 
 function getSheet() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(HEADERS);
-  }
+  ensureHeaders(sheet, HEADERS);
   return sheet;
 }
 
@@ -306,9 +486,7 @@ function getVerifySheet() {
   if (!sheet) {
     sheet = ss.insertSheet("Verificaciones_YT");
   }
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(VERIFY_HEADERS);
-  }
+  ensureHeaders(sheet, VERIFY_HEADERS);
   return sheet;
 }
 
@@ -318,9 +496,7 @@ function getWalletSheet() {
   if (!sheet) {
     sheet = ss.insertSheet("Billeteras_YT");
   }
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(WALLET_HEADERS);
-  }
+  ensureHeaders(sheet, WALLET_HEADERS);
   return sheet;
 }
 
@@ -344,13 +520,14 @@ function getWalletBalance(handle, channelId) {
   return found ? Number(found.row[2] || 0) : 0;
 }
 
-function creditWallet(handle, channelId, delta) {
+function creditWallet(handle, channelId, delta, isOwnAction) {
   const cleanH = "@" + normalizeHandle(handle || channelId);
   const amount = Math.max(0, Number(delta || 0));
   const found = findWalletRow(cleanH, channelId);
   const now = new Date().toISOString();
   if (!found) {
-    getWalletSheet().appendRow([cleanH, String(channelId || ""), amount, amount, 0, now]);
+    const ownInit = isOwnAction ? amount : 0;
+    getWalletSheet().appendRow([cleanH, String(channelId || ""), amount, amount, 0, now, "no", ownInit, 0, "", "no"]);
     return amount;
   }
   const newBalance = Number(found.row[2] || 0) + amount;
@@ -358,6 +535,17 @@ function creditWallet(handle, channelId, delta) {
   found.sheet.getRange(found.rowIndex, 3).setValue(newBalance);
   found.sheet.getRange(found.rowIndex, 4).setValue(newEarned);
   found.sheet.getRange(found.rowIndex, 6).setValue(now);
+  if (isOwnAction && amount > 0) {
+    const newOwn = Number(found.row[7] || 0) + amount;
+    found.sheet.getRange(found.rowIndex, 8).setValue(newOwn);
+    const refBy = String(found.row[9] || "").trim();
+    if (refBy) {
+      upsertReferralProgressServer(refBy, cleanH, {
+        points: newOwn,
+        status: newOwn >= 20 ? "completed" : "in_process"
+      });
+    }
+  }
   if (channelId && !found.row[1]) {
     found.sheet.getRange(found.rowIndex, 2).setValue(String(channelId));
   }
@@ -781,7 +969,13 @@ function doGet() {
     });
   }
 
-  return jsonResponse({ creators: creators });
+  return jsonResponse({
+    creators: creators,
+    affiliateStats: {
+      cap: getAffiliateCap(),
+      activeCount: countActiveAffiliatesServer()
+    }
+  });
 }
 
 function doPost(e) {
@@ -833,7 +1027,7 @@ function doPost(e) {
           check.method,
           20
         ]);
-        newBalance = creditWallet(cleanHandle, check.channelId, 20);
+        newBalance = creditWallet(cleanHandle, check.channelId, 20, true);
       }
 
       return jsonResponse({
@@ -863,6 +1057,7 @@ function doPost(e) {
       const hasVip200 = hasVip200Flag(effectiveHandle, chId);
       const subVerified = isFounderSubRecorded(effectiveHandle);
       const partnerRecord = getPartnerRowObj(effectiveHandle);
+      const partnerReferrals = partnerRecord ? getPartnerReferralsServer(effectiveHandle) : [];
       return jsonResponse({
         ok: true,
         balance: balance,
@@ -871,7 +1066,12 @@ function doPost(e) {
         lockedPoints: lockedPoints,
         hasVip200: hasVip200,
         founderSubVerified: subVerified,
-        partnerRecord: partnerRecord
+        partnerRecord: partnerRecord,
+        partnerReferrals: partnerReferrals,
+        affiliateStats: {
+          cap: getAffiliateCap(),
+          activeCount: countActiveAffiliatesServer()
+        }
       });
     }
 
@@ -904,7 +1104,7 @@ function doPost(e) {
         accessToken ? "YT.Player + OAuth" : "YT.Player 30s",
         4
       ]);
-      const newBalance = creditWallet(effectiveHandle, chId, 4);
+      const newBalance = creditWallet(effectiveHandle, chId, 4, true);
 
       if (creatorId) {
         const rows = sheet.getDataRange().getValues();
@@ -993,7 +1193,7 @@ function doPost(e) {
 
       let newBalance = getWalletBalance(effectiveHandle, (authChannel && authChannel.id) || "");
       if (awarded > 0) {
-        newBalance = creditWallet(effectiveHandle, (authChannel && authChannel.id) || "", awarded);
+        newBalance = creditWallet(effectiveHandle, (authChannel && authChannel.id) || "", awarded, true);
         if (creatorId) {
           const rows = sheet.getDataRange().getValues();
           for (let i = 1; i < rows.length; i++) {
@@ -1292,7 +1492,7 @@ function doPost(e) {
 
       const newBal = creditWallet(targetHandle, "", pack.points);
       if (pack.vip) grantVip200(targetHandle, "");
-      if (referredBy) creditAffiliateCommission(referredBy, pack.usdt);
+      if (referredBy) creditAffiliateCommission(referredBy, pack.usdt, targetHandle);
 
       pSheet.appendRow([
         new Date().toISOString(),
@@ -1337,8 +1537,31 @@ function doPost(e) {
       return jsonResponse({ ok: true, approved: false, message: "Orden aún pendiente en red BEP-20. Pega tu hash 0x... para validación instantánea." });
     }
 
+    if (action === "register_referral") {
+      const inviter = String(payload.inviter || "").trim();
+      const invited = String(payload.invited || "").trim();
+      if (!inviter || !invited) {
+        return jsonResponse({ ok: false, error: "Referido inválido." });
+      }
+      const cleanInviter = "@" + normalizeHandle(inviter);
+      const cleanInvited = "@" + normalizeHandle(invited);
+      if (cleanInviter !== cleanInvited) {
+        const wFound = findWalletRow(cleanInvited, "");
+        const nowIso = new Date().toISOString();
+        if (!wFound) {
+          getWalletSheet().appendRow([cleanInvited, "", 0, 0, 0, nowIso, "no", 0, 20, cleanInviter, "no"]);
+        } else if (!String(wFound.row[9] || "").trim()) {
+          wFound.sheet.getRange(wFound.rowIndex, 10).setValue(cleanInviter);
+        }
+        const ownPtsNow = wFound ? Number(wFound.row[7] || 0) : 0;
+        upsertReferralProgressServer(cleanInviter, cleanInvited, { points: ownPtsNow });
+      }
+      return jsonResponse({ ok: true });
+    }
+
     if (action === "register_affiliate") {
       pruneInactiveAffiliatesServer();
+      promoteWaitlistPartnersServer();
       const name = String(payload.name || "").trim();
       const handle = "@" + normalizeHandle(payload.handle || "");
       const bep20 = String(payload.bep20Wallet || "").trim();
@@ -1349,20 +1572,53 @@ function doPost(e) {
       const aRows = aSheet.getDataRange().getValues();
       const cap = getAffiliateCap();
       let activeCount = 0;
+      let existingRow = -1;
       for (let i = 1; i < aRows.length; i++) {
         if (String(aRows[i][4] || "") === "active") {
           activeCount++;
         }
         if (normalizeHandle(aRows[i][0]) === normalizeHandle(handle)) {
-          return jsonResponse({ ok: false, error: "Este usuario ya envió una solicitud o ya es socio." });
+          existingRow = i + 1;
         }
       }
-      if (activeCount >= cap) {
-        return jsonResponse({ ok: false, error: "Por los momentos no hay cupos disponibles (" + activeCount + "/" + cap + "). Pronto se estarán habilitando." });
-      }
       const nowIso = new Date().toISOString();
-      aSheet.appendRow([handle, name, bep20, "", "pending", 0, 0, 0, 0, nowIso, nowIso, "", 0, 0, 0, 0, ""]);
-      return jsonResponse({ ok: true, status: "pending", cap: cap, activeCount: activeCount });
+      if (existingRow !== -1) {
+        const curStatus = String(aRows[existingRow - 1][4] || "");
+        aSheet.getRange(existingRow, 2).setValue(name);
+        aSheet.getRange(existingRow, 3).setValue(bep20);
+        if (curStatus === "active") {
+          return jsonResponse({
+            ok: true,
+            status: "active",
+            cap: cap,
+            activeCount: activeCount,
+            partnerRecord: getPartnerRowObj(handle)
+          });
+        }
+        if (curStatus === "suspended") {
+          return jsonResponse({ ok: false, error: "Este perfil de socio fue suspendido por el administrador." });
+        }
+        const nextStatus = activeCount < cap ? "active" : "waitlist";
+        aSheet.getRange(existingRow, 5).setValue(nextStatus);
+        aSheet.getRange(existingRow, 11).setValue(nowIso);
+        return jsonResponse({
+          ok: true,
+          status: nextStatus,
+          cap: cap,
+          activeCount: nextStatus === "active" ? activeCount + 1 : activeCount,
+          partnerRecord: getPartnerRowObj(handle)
+        });
+      }
+
+      const assignedStatus = activeCount < cap ? "active" : "waitlist";
+      aSheet.appendRow([handle, name, bep20, "", assignedStatus, 0, 0, 0, 0, nowIso, nowIso, "", 0, 0, 0, 0, ""]);
+      return jsonResponse({
+        ok: true,
+        status: assignedStatus,
+        cap: cap,
+        activeCount: assignedStatus === "active" ? activeCount + 1 : activeCount,
+        partnerRecord: getPartnerRowObj(handle)
+      });
     }
 
     if (action === "update_affiliate_binance") {
@@ -1467,7 +1723,8 @@ function doPost(e) {
         return jsonResponse({ ok: false, error: "Acceso denegado." });
       }
       setAffiliateCap(Number(payload.cap || 2));
-      return jsonResponse({ ok: true, affiliateCap: getAffiliateCap() });
+      const promoted = promoteWaitlistPartnersServer();
+      return jsonResponse({ ok: true, affiliateCap: getAffiliateCap(), promoted: promoted });
     }
 
     if (action === "admin_set_affiliate_status") {
@@ -1497,7 +1754,8 @@ function doPost(e) {
       for (let i = 1; i < aRows.length; i++) {
         if (normalizeHandle(aRows[i][0]) === handle) {
           aSheet.deleteRow(i + 1);
-          return jsonResponse({ ok: true });
+          const promoted = promoteWaitlistPartnersServer();
+          return jsonResponse({ ok: true, promoted: promoted });
         }
       }
       return jsonResponse({ ok: false, error: "Socio no encontrado." });
