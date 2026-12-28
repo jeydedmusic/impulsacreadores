@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidad y Seguridad — ImpulsaCreadores</title>
+  <meta name="description" content="Política de privacidad, seguridad de datos, uso limitado de Google API Services y derechos de los usuarios en ImpulsaCreadores." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="index.html" class="brand" aria-label="Volver al inicio de ImpulsaCreadores">
+        <span class="brand-badge" aria-hidden="true">▶</span>
+        <span class="brand-text">Impulsa<span>Creadores</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Navegación legal">
+        <a href="index.html">Inicio</a>
+        <a href="privacidad.html">Privacidad y Seguridad</a>
+        <a href="terminos.html">Condiciones del Servicio</a>
+      </nav>
+      <div class="topbar-actions">
+        <a href="index.html" class="btn btn-primary">Volver a la Web</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="legal-main">
+    <div class="container legal-container">
+      <article class="legal-doc">
+        <div class="pill">Última actualización: 28 de diciembre de 2026</div>
+        <h1>Política de Privacidad y Seguridad de Datos de ImpulsaCreadores</h1>
+        <p class="legal-lead">
+          En <strong>ImpulsaCreadores</strong> respetamos tu privacidad y protegemos tus datos personales.
+          Esta Política explica de forma clara y transparente qué información recopilamos, cómo la utilizamos,
+          qué medidas de seguridad aplicamos, cómo cumplimos con la <em>Política de Datos de Usuario de los Servicios API de Google</em>
+          y cuáles son tus derechos como usuario.
+        </p>
+
+        <section>
+          <h2>1. Responsable de la Plataforma y Contacto</h2>
+          <p>
+            <strong>ImpulsaCreadores</strong> es una plataforma comunitaria gratuita orientada al descubrimiento y
+            colaboración orgánica entre creadores de contenido en YouTube.
+          </p>
+          <ul>
+            <li><strong>Aplicación:</strong> ImpulsaCreadores</li>
+            <li><strong>Correo de contacto y privacidad:</strong> <a href="mailto:jeydedmusic@gmail.com" class="footer-link">jeydedmusic@gmail.com</a></li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>2. Datos que Recopilamos y Cómo los Obtenemos</h2>
+          <h3>2.1. Datos mediante Inicio de Sesión con Google / YouTube (OAuth 2.0)</h3>
+          <p>
+            Cuando el usuario hace clic voluntariamente en <strong>"Conectar YouTube"</strong>, solicitamos acceso únicamente
+            al permiso de <strong>solo lectura</strong> <code>https://www.googleapis.com/auth/youtube.readonly</code>.
+            ImpulsaCreadores <strong>nunca</strong> solicita permisos para modificar, publicar, borrar videos, suscribirse por ti ni administrar tu cuenta.
+            A través de la API oficial de YouTube consultamos exclusivamente:
+          </p>
+          <ul>
+            <li><strong>Identidad básica del canal:</strong> ID del canal de YouTube, nombre público del canal, identificador (<code>@handle</code>) y URL de imagen de perfil pública.</li>
+            <li><strong>Verificación de acciones comunitarias:</strong> comprobación de si tu canal está suscrito al canal fundador requerido (<code>subscriptions.list</code>), comprobación de comentarios realizados en videos de la vitrina (<code>commentThreads.list</code>) y estado de valoración "Me gusta" en el video que deseas verificar (<code>videos.getRating</code>).</li>
+          </ul>
+
+          <h3>2.2. Datos proporcionados voluntariamente en el formulario de la Vitrina</h3>
+          <p>Al publicar una ficha en la vitrina de creadores, recopilamos únicamente la información pública que tú ingresas:</p>
+          <ul>
+            <li>Nombre del canal, <code>@handle</code>, categoría/nicho, enlace público del canal de YouTube, enlace público de tu video destacado, descripción breve del canal, disponibilidad para colaboraciones y, opcionalmente, el <code>@handle</code> del creador que te invitó.</li>
+          </ul>
+
+          <h3>2.3. Almacenamiento local técnico en tu navegador</h3>
+          <p>
+            Para mantener la aplicación rápida y sin costos, guardamos en el almacenamiento local de tu navegador (<code>localStorage</code>) tu saldo temporal de puntos comunitarios, el registro diario de videos apoyados y tu vista previa local. No utilizamos cookies publicitarias ni rastreadores de terceros.
+          </p>
+        </section>
+
+        <section>
+          <h2>3. Finalidad y Uso de los Datos</h2>
+          <p>Los datos recopilados se utilizan exclusivamente para:</p>
+          <ol>
+            <li><strong>Autenticar tu canal de YouTube:</strong> evitar suplantación de identidad al participar en la comunidad.</li>
+            <li><strong>Verificar acciones reales:</strong> confirmar que las vistas, comentarios, likes y suscripciones realizadas para obtener puntos comunitarios son genuinas y evitar duplicados o abuso.</li>
+            <li><strong>Mostrar tu ficha pública en la vitrina:</strong> permitir que otros creadores descubran tu canal por nicho, vean tu video destacado y coordinen colaboraciones.</li>
+            <li><strong>Gestionar referidos y rotación justa:</strong> asignar turnos de visibilidad en la vitrina de manera equitativa.</li>
+          </ol>
+          <p>
+            <strong>No vendemos, alquilamos ni compartimos tus datos personales</strong> con terceros, anunciantes ni corredores de datos.
+          </p>
+        </section>
+
+        <section class="legal-highlight">
+          <h2>4. Cumplimiento de Uso Limitado de los Servicios API de Google</h2>
+          <p>
+            El uso y la transferencia a cualquier otra aplicación de la información recibida de las API de Google por parte de
+            <strong>ImpulsaCreadores</strong> cumplirán estrictamente con la
+            <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" class="footer-link">Política de Datos de Usuario de los Servicios API de Google</a>,
+            incluidos los requisitos de <strong>Uso Limitado (Limited Use)</strong>:
+          </p>
+          <ul>
+            <li>Los datos obtenidos mediante YouTube Data API v3 se usan únicamente para proporcionar y verificar las funciones visibles para el usuario dentro de ImpulsaCreadores.</li>
+            <li>No utilizamos datos obtenidos de Google/YouTube para mostrar publicidad personalizada, crear perfiles comerciales ni entrenar modelos de inteligencia artificial o aprendizaje automático generalizados.</li>
+            <li>No permitimos que personas ajenas accedan a tus tokens privados de acceso.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>5. Seguridad de la Información y Retención</h2>
+          <ul>
+            <li><strong>Cifrado en tránsito (HTTPS/TLS):</strong> Toda la comunicación entre tu navegador, Cloudflare, Google OAuth 2.0 y YouTube Data API se realiza mediante conexiones cifradas HTTPS.</li>
+            <li><strong>Tokens de acceso efímeros:</strong> El token OAuth (<code>access_token</code>) obtenido al iniciar sesión con Google se mantiene únicamente en la memoria temporal del navegador durante tu sesión activa y se elimina al recargar, cerrar la pestaña o pulsar <em>Desconectar</em>. Nunca se almacena en bases de datos permanentes ni se expone en archivos públicos.</li>
+            <li><strong>Control de acceso y minimización:</strong> Solo conservamos los registros públicos de tu ficha y el historial mínimo de verificaciones (ID de canal, <code>@handle</code>, fecha y tipo de acción verificada) necesarios para evitar reclamos duplicados y mostrar tu canal en el directorio.</li>
+            <li><strong>Retención:</strong> Tus datos públicos permanecen en la vitrina mientras mantengas activa tu participación o hasta que solicites su eliminación.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>6. Derechos de los Usuarios y Cómo Ejercerlos</h2>
+          <p>Como usuario, tienes derecho en todo momento a:</p>
+          <ul>
+            <li><strong>Acceso y Rectificación:</strong> solicitar conocer qué datos tuyos constan en el directorio y pedir su corrección o actualización.</li>
+            <li><strong>Eliminación (Derecho al Olvido):</strong> solicitar el borrado definitivo de tu ficha de creador y de tu historial de verificaciones.</li>
+            <li><strong>Revocación de permisos OAuth:</strong> puedes desconectar tu sesión en la barra superior de ImpulsaCreadores y revocar el acceso de nuestra aplicación en cualquier momento desde la configuración de seguridad de tu cuenta de Google en <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer" class="footer-link">myaccount.google.com/permissions</a>.</li>
+            <li><strong>Oposición y limitación:</strong> puedes navegar por el directorio público sin iniciar sesión con Google.</li>
+          </ul>
+          <p>
+            Para ejercer cualquiera de estos derechos o realizar consultas de privacidad y seguridad, escríbenos a:
+            <a href="mailto:jeydedmusic@gmail.com" class="footer-link">jeydedmusic@gmail.com</a>. Atenderemos tu solicitud en un plazo máximo de 72 horas hábiles.
+          </p>
+        </section>
+
+        <section>
+          <h2>7. Privacidad de Menores y Cambios en esta Política</h2>
+          <p>
+            ImpulsaCreadores está dirigido a creadores de contenido que cumplen con la edad mínima exigida por los Términos de Servicio de YouTube y Google en su país. Si actualizamos esta Política de Privacidad y Seguridad, publicaremos la versión vigente con su nueva fecha en esta misma URL.
+          </p>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p><strong>ImpulsaCreadores</strong> — Plataforma de Apoyo Orgánico para Creadores</p>
+      <p class="footer-legal-links">
+        <a href="index.html">Inicio</a> ·
+        <a href="privacidad.html">Política de Privacidad y Seguridad</a> ·
+        <a href="terminos.html">Condiciones del Servicio</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

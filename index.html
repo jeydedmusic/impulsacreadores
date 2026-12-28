@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ImpulsaCreadores — Comunidad 100% Gratis de @JeydedMusic</title>
+  <meta name="description" content="Comunidad 100% gratuita de YouTubers. Suscríbete a @JeydedMusic para entrar, gana puntos apoyando creadores y canjéalos por vistas, likes, comentarios y suscripciones reales." />
+  <meta name="theme-color" content="#e11d48" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ImpulsaCreadores — Crece en YouTube 100% Gratis" />
+  <meta property="og:description" content="Sigue a @JeydedMusic para unirte gratis (+20 pts de regalo) y recibe vistas, likes, comentarios y suscripciones apoyándote con otros creadores." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="referralBanner" class="ref-banner hidden" role="status">
+    <div class="container ref-banner-inner">
+      <span>Invitado/a por <strong id="refInviterHandle">@JeydedMusic</strong>. Sigue al Canal Fundador y suma tu ficha gratis para recibir apoyo.</span>
+      <button id="btnDismissRef" type="button" class="ref-dismiss" aria-label="Ocultar aviso">✕</button>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#" class="brand" aria-label="Inicio ImpulsaCreadores">
+        <span class="brand-badge" aria-hidden="true">▶</span>
+        <span class="brand-text">Impulsa<span>Creadores</span></span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="#canal-principal">Paso 1: Seguir</a>
+        <a href="#canjes">Puntos y Planes</a>
+        <a href="#directorio">Vitrina</a>
+        <a href="#socios">Socios</a>
+        <a href="#privacidad">Privacidad</a>
+        <a id="navAdminLink" href="#adminSection" class="hidden" style="color: var(--gold);">Admin</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="btnYouTubeLogin" class="btn btn-secondary btn-yt-login" type="button" title="Inicia sesión con tu cuenta de Google/YouTube para verificar tus acciones">
+          🔐 Conectar YouTube
+        </button>
+        <div id="ytUserChip" class="yt-user-chip hidden">
+          <img id="ytUserAvatar" src="" alt="" />
+          <span id="ytUserHandleLabel">@canal</span>
+          <button id="btnYouTubeLogout" type="button" class="yt-logout-btn" aria-label="Cerrar sesión de YouTube" title="Desconectar">✕</button>
+        </div>
+        <a href="#canjes" class="points-pill" title="Tus puntos disponibles para canjear">
+          ⚡ <strong id="headerPoints">0</strong> pts
+        </a>
+        <button id="btnOpenJoinModal" class="btn btn-primary" type="button">
+          + Sumar Canal
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero + Canal Fundador (@JeydedMusic) -->
+    <section id="canal-principal" class="hero">
+      <div class="container hero-layout">
+        <div class="hero-copy">
+          <div class="pill">100% Gratis · Requisito Único: Seguir a @JeydedMusic</div>
+          <h1>Crece gratis en YouTube: <span>recibes lo que das</span> en apoyo real</h1>
+          <p class="hero-subtitle">
+            Para unirte a la comunidad es <strong>obligatorio seguir primero a @JeydedMusic en YouTube</strong>.
+            Solo con ese paso ya recibes <strong>+20 pts de bienvenida</strong> para canjear por vistas, likes, comentarios
+            o suscriptores y desbloquear tu ficha gratis en la vitrina.
+          </p>
+
+          <div class="hero-cta">
+            <button id="btnHeroYouTubeLogin" type="button" class="btn btn-secondary btn-lg">
+              1. Conectar mi YouTube
+            </button>
+            <a id="heroFollowFounderBtn" href="https://www.youtube.com/@JeydedMusic?sub_confirmation=1" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-lg">
+              2. Seguir a @JeydedMusic (+20 pts) ↗
+            </a>
+            <button id="btnHeroJoin" class="btn btn-secondary btn-lg" type="button">
+              3. Subir mi Ficha Gratis
+            </button>
+          </div>
+
+          <p class="hero-simple-flow">
+            <strong>Así de fácil:</strong> Conecta tu YouTube → Apoya videos aquí o escuchándolos directo en YouTube → Canjea tus puntos por Vistas, Likes, Comentarios o Suscriptores.
+          </p>
+
+          <div class="hero-stats" aria-label="Métricas de la comunidad">
+            <div class="stat">
+              <strong id="statCreators">1</strong>
+              <span>Canales en red</span>
+            </div>
+            <div class="stat">
+              <strong id="statBoosted">1</strong>
+              <span>Con turno activo</span>
+            </div>
+            <div class="stat">
+              <strong id="statPointsUser">0 pts</strong>
+              <span>Tu saldo actual</span>
+            </div>
+            <div class="stat">
+              <strong>$0</strong>
+              <span>100% Gratuito</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tarjeta Prioritaria del Canal Fundador -->
+        <article id="canal-fundador-card" class="founder-spotlight" aria-label="Canal fundador destacado">
+          <div class="founder-ribbon">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>REQUISITO OBLIGATORIO · CANAL FUNDADOR (+20 PTS)</span>
+          </div>
+
+          <button id="founderThumbBtn" type="button" class="founder-thumb hidden" aria-label="Reproducir video del canal fundador">
+            <img id="founderThumbImg" src="" alt="Miniatura del video destacado del canal fundador" decoding="async" />
+            <span class="play-overlay">
+              <span class="play-icon" aria-hidden="true">▶</span>
+            </span>
+          </button>
+
+          <div id="founderChannelStage" class="founder-channel-stage">
+            <div class="stage-badge">PASO 1 OBLIGATORIO PARA NUEVOS USUARIOS</div>
+            <div class="stage-icon" aria-hidden="true">▶</div>
+            <p class="stage-handle" id="founderStageHandle">@JeydedMusic</p>
+            <p class="stage-note">Suscríbete al canal fundador en YouTube para desbloquear tu registro y ganar +20 pts</p>
+          </div>
+
+          <div class="founder-body">
+            <div class="founder-meta">
+              <span id="founderCategory" class="badge badge-founder">Música y Producción</span>
+              <span id="founderHandle" class="card-handle">@JeydedMusic</span>
+            </div>
+            <h2 id="founderName">Jeyded Music</h2>
+            <p id="founderVideoTitle" class="founder-video-title"></p>
+            <p id="founderPitch" class="founder-pitch"></p>
+            <div class="founder-goal" id="founderGoal"></div>
+
+            <div class="founder-actions">
+              <button id="founderSupportBtn" type="button" class="btn btn-secondary">
+                ✓ Verificar Suscripción (+20 pts)
+              </button>
+              <a id="founderSubLink" href="https://www.youtube.com/@JeydedMusic?sub_confirmation=1" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                Suscribirme Gratis ↗
+              </a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Panel Personal del Creador Conectado / Publicado -->
+    <section id="myChannelPanel" class="my-channel-strip hidden" aria-label="Resumen de tu canal">
+      <div class="container my-channel-card">
+        <div class="my-channel-info">
+          <div class="my-channel-badges">
+            <span class="badge badge-collab">Tu Canal</span>
+            <span id="myChannelStatusBadge" class="badge">Sin ficha aún</span>
+          </div>
+          <h3 id="myChannelTitle">@tucanal</h3>
+          <p id="myChannelMeta" class="muted"></p>
+        </div>
+        <div class="my-channel-metrics">
+          <div class="mini-metric">
+            <strong id="myChannelTurns">0</strong>
+            <span>Turnos activos</span>
+          </div>
+          <div class="mini-metric">
+            <strong id="myChannelSupports">0</strong>
+            <span>Apoyos recibidos</span>
+          </div>
+          <div class="mini-metric">
+            <strong id="myChannelRefs">0</strong>
+            <span>Referidos</span>
+          </div>
+        </div>
+        <div class="my-cards-section">
+          <div class="my-cards-header">
+            <strong>Tus fichas y campañas</strong>
+            <span class="muted">Se mantienen activas hasta consumir sus puntos o cumplir el límite de 30 min en alta demanda.</span>
+          </div>
+          <div id="myCardsList" class="my-cards-list"></div>
+        </div>
+        <div class="my-channel-actions">
+          <button id="btnPanelAddCard" type="button" class="btn btn-secondary">+ Nueva Ficha</button>
+          <a href="#canjes" class="btn btn-secondary">Canjear Puntos</a>
+          <button id="btnCopyMyRefLink" type="button" class="btn btn-primary">🔗 Copiar mi Invitación</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Centro de Canjes y Planes VIP / BEP-20 -->
+    <section id="canjes" class="section section-alt">
+      <div class="container">
+        <div class="exchange-header">
+          <div>
+            <span class="pill">Tabla Clara de Puntos · Gratis o Acelerado</span>
+            <h2>Puntos, Equivalencias y Planes de Impulso</h2>
+            <p class="muted">
+              Usa la red gratis ganando puntos al apoyar videos, o acelera tu canal pagando con <strong>USDT (BEP-20)</strong> o <strong>Binance Pay</strong> con acreditación automática.
+            </p>
+          </div>
+          <div class="wallet-card">
+            <span class="wallet-label">Tu saldo disponible</span>
+            <strong id="walletBalance" class="wallet-amount">0 pts</strong>
+            <span id="walletProgressText" class="wallet-sub">Apoyos realizados: 0 · Activo 24/7</span>
+          </div>
+        </div>
+
+        <!-- Selector de ficha destino para canjes -->
+        <div id="redeemTargetBar" class="redeem-target-bar hidden">
+          <label for="redeemTargetSelect"><strong>Elige cuál de tus fichas impulsar al canjear:</strong></label>
+          <select id="redeemTargetSelect" aria-label="Ficha destino para tus canjes"></select>
+        </div>
+
+        <!-- Tabla Minimalista de Valor por Acción -->
+        <div class="rates-strip" aria-label="Valor de cada acción en puntos">
+          <div class="rate-pill-card">
+            <strong>2 pts = 1 Vista</strong>
+            <span>Retención verificada (15s+)</span>
+          </div>
+          <div class="rate-pill-card">
+            <strong>3 pts = 1 Like</strong>
+            <span>Me gusta verificado</span>
+          </div>
+          <div class="rate-pill-card">
+            <strong>5 pts = 1 Comentario</strong>
+            <span>Comentario real (+3 palabras)</span>
+          </div>
+          <div class="rate-pill-card is-priority">
+            <strong>10 pts = 1 Suscriptor</strong>
+            <span>Base de referencia VIP y packs</span>
+          </div>
+        </div>
+
+        <!-- Paquetes de Pago USDT BEP-20 / Binance Pay -->
+        <div class="packages-header">
+          <div>
+            <h3>Planes de Crecimiento Acelerado (USDT BEP-20 / Binance Pay)</h3>
+            <p class="muted">Validación automática por webhook y verificación BEP-20. Al aprobarse el pago tus puntos se acreditan al instante.</p>
+          </div>
+        </div>
+
+        <div class="packages-grid">
+          <article class="pack-card">
+            <div class="pack-top">
+              <span class="pack-price">20 USDT</span>
+              <span class="badge">Inicial</span>
+            </div>
+            <div class="pack-pts">500 puntos</div>
+            <ul class="pack-eq-list">
+              <li>Base: <strong>50 suscriptores</strong> (10 pts c/u)</li>
+              <li>O 100 comentarios / 166 likes / 250 vistas</li>
+            </ul>
+            <div class="pack-rule-note">Ventana de 30 min si hay +10 fichas activas; sin uso se retira y conservas tu saldo.</div>
+            <button type="button" class="btn btn-pay-pack" data-pack-id="pack-20" data-usdt="20" data-pts="500" data-subs="50" data-vip="false">
+              Pagar
+            </button>
+          </article>
+
+          <article class="pack-card">
+            <div class="pack-top">
+              <span class="pack-price">50 USDT</span>
+              <span class="badge">Impulso</span>
+            </div>
+            <div class="pack-pts">1.250 puntos</div>
+            <ul class="pack-eq-list">
+              <li>Base: <strong>125 suscriptores</strong> (10 pts c/u)</li>
+              <li>O 250 comentarios / 416 likes / 625 vistas</li>
+            </ul>
+            <div class="pack-rule-note">Ventana de 30 min si hay +10 fichas activas; solo descuenta lo consumido.</div>
+            <button type="button" class="btn btn-pay-pack" data-pack-id="pack-50" data-usdt="50" data-pts="1250" data-subs="125" data-vip="false">
+              Pagar
+            </button>
+          </article>
+
+          <article class="pack-card">
+            <div class="pack-top">
+              <span class="pack-price">100 USDT</span>
+              <span class="badge">Pro</span>
+            </div>
+            <div class="pack-pts">2.500 puntos</div>
+            <ul class="pack-eq-list">
+              <li>Base: <strong>250 suscriptores</strong> (10 pts c/u)</li>
+              <li>O 500 comentarios / 833 likes / 1.250 vistas</li>
+            </ul>
+            <div class="pack-rule-note">Ventana de 30 min si hay +10 fichas activas; si no consume puntos se devuelve el 100%.</div>
+            <button type="button" class="btn btn-pay-pack" data-pack-id="pack-100" data-usdt="100" data-pts="2500" data-subs="250" data-vip="false">
+              Pagar
+            </button>
+          </article>
+
+          <article class="pack-card pack-card-vip">
+            <div class="pack-top">
+              <span class="pack-price">200 USDT</span>
+              <span class="badge badge-vip">VIP · Tope Máximo</span>
+            </div>
+            <div class="pack-pts">5.000 puntos</div>
+            <ul class="pack-eq-list">
+              <li>Base: <strong>500 suscriptores</strong> (10 pts c/u)</li>
+              <li>O 1.000 comentarios / 1.666 likes / 2.500 vistas</li>
+            </ul>
+            <div class="pack-rule-note">Único nivel exento de 30 min y rotación: permanece arriba hasta cumplir su meta.</div>
+            <button type="button" class="btn btn-pay-pack" data-pack-id="pack-200" data-usdt="200" data-pts="5000" data-subs="500" data-vip="true">
+              Pagar
+            </button>
+          </article>
+        </div>
+
+        <div class="queue-rules-summary">
+          <div><strong>Reglas de Permanencia y Cola (Umbral de 10 fichas):</strong></div>
+          <div>• <strong>10 o menos fichas activas:</strong> todas permanecen visibles e indefinidas hasta completar sus puntos.</div>
+          <div>• <strong>Más de 10 fichas (11, 12, 20+):</strong> rotación FIFO por bloques de 10 turnos con límite de <strong>30 minutos</strong> para planes de hasta 100 USDT. Si vence sin completarse, solo se descuentan los puntos consumidos; si consumió 0 pts se retira de la cola para permitir republicar con tu saldo.</div>
+          <div>• <strong>Privilegio VIP (200 USDT):</strong> exento del límite de 30 min y de expulsión por rotación; permanece prioritario arriba hasta cumplir su meta (tope máximo 200 USDT para evitar acaparamiento).</div>
+        </div>
+
+        <!-- Canje con puntos acumulados -->
+        <div class="custom-redeem-card">
+          <div>
+            <h3>Canjear tus Puntos Acumulados</h3>
+            <p class="muted">Aplica tus puntos gratis o comprados directamente a cualquiera de tus fichas.</p>
+          </div>
+          <form id="customRedeemForm" class="custom-redeem-controls">
+            <select id="customRedeemType" aria-label="Tipo de apoyo a canjear">
+              <option value="2|Vistas Reales">Vistas (2 pts c/u)</option>
+              <option value="3|Likes Reales">Likes (3 pts c/u)</option>
+              <option value="5|Comentarios Reales">Comentarios (5 pts c/u)</option>
+              <option value="10|Suscriptores Afines">Suscriptores (10 pts c/u)</option>
+            </select>
+            <input id="customRedeemQty" type="number" min="1" max="5000" value="5" aria-label="Cantidad deseada" />
+            <div class="custom-cost-preview">
+              Total: <strong id="customRedeemTotal">10 pts</strong>
+            </div>
+            <button type="submit" id="btnCustomRedeem" class="btn btn-secondary">Canjear</button>
+          </form>
+        </div>
+
+        <div class="points-guide-bar" style="margin-top: 1rem;">
+          <div class="guide-item">
+            <strong>Paso 1 · Suscripción verificada</strong>
+            <span>+20 pts iniciales al comprobar tu suscripción a @JeydedMusic</span>
+          </div>
+          <div class="guide-item">
+            <strong>Apoyo gratis ilimitado</strong>
+            <span>Vista 15s (+4 pts) · Like (+4 pts) · Comentario (+6 pts)</span>
+          </div>
+          <div class="guide-item">
+            <strong>Referidos (+25 pts)</strong>
+            <span>Comparte tu link <code>?ref=@tuusuario</code></span>
+          </div>
+        </div>
+
+        <div id="redeemFeedback" class="redeem-feedback hidden" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Vitrina de Creadores -->
+    <section id="directorio" class="section">
+      <div class="container">
+        <div class="directory-header">
+          <div>
+            <h2>Vitrina de Creadores</h2>
+            <p class="muted">
+              Elige cualquier ficha para ganar puntos sin límite diario. Las fichas se ordenan automáticamente por esfuerzo y puntos acumulados para agilizar tus recompensas.
+            </p>
+            <p id="queueModeNotice" class="queue-mode-notice"></p>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <div class="search-wrap">
+            <input
+              type="search"
+              id="searchInput"
+              placeholder="Buscar por canal, nicho, tema o @usuario..."
+              aria-label="Buscar creadores"
+            />
+          </div>
+          <div id="categoryFilters" class="chips" role="group" aria-label="Filtrar por nicho"></div>
+        </div>
+
+        <div id="creatorsGrid" class="creators-grid" aria-live="polite"></div>
+
+        <!-- Invitación cuando solo está el fundador -->
+        <div id="firstMembersPrompt" class="first-members-banner hidden">
+          <div>
+            <h3>🚀 ¡La vitrina está lista para los primeros creadores!</h3>
+            <p class="muted">
+              Sigue primero a <strong>@JeydedMusic</strong> (requisito obligatorio + <strong>20 pts de regalo</strong>) y sube tu ficha gratis para recibir visitas, likes, comentarios y suscriptores.
+            </p>
+          </div>
+          <button id="btnFirstMemberJoin" type="button" class="btn btn-primary">
+            + Agregar mi Ficha Gratis
+          </button>
+        </div>
+
+        <div id="loadMoreWrap" class="load-more-wrap hidden">
+          <button id="btnLoadMore" type="button" class="btn btn-secondary">
+            Cargar más canales
+          </button>
+          <span id="showingCount" class="muted showing-count"></span>
+        </div>
+
+        <div id="emptyState" class="empty-state hidden">
+          <p>No encontramos creadores con ese filtro todavía.</p>
+          <button id="btnResetFilters" class="btn btn-secondary" type="button">Ver todos los canales</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Playbook de Crecimiento Acelerado en YouTube -->
+    <section id="crecimiento" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="pill">Multiplica tus Recomendaciones</span>
+          <h2>4 Reglas para Crecer Rápido en YouTube</h2>
+          <p>El algoritmo recomienda videos cuando las señales de calidad son reales. Aplícalas en cada ronda.</p>
+        </div>
+        <div class="tips-grid">
+          <article class="step-card">
+            <div class="step-num">1</div>
+            <h3>Retención Mínima 30s+</h3>
+            <p>Nuestro reproductor cuenta 30 segundos reales antes de liberar los puntos para proteger tu duración media de vista.</p>
+          </article>
+          <article class="step-card">
+            <div class="step-num">2</div>
+            <h3>Comentarios de +5 Palabras</h3>
+            <p>Evita "buen video". Comenta qué momento te gustó o haz una pregunta del tema; YouTube lo toma como debate activo.</p>
+          </article>
+          <article class="step-card">
+            <div class="step-num">3</div>
+            <h3>CTR: Título + Miniatura</h3>
+            <p>Pide feedback en la vitrina sobre si tu miniatura se entiende en 1 segundo en celular. Subir el CTR del 3% al 7% duplica las vistas.</p>
+          </article>
+          <article class="step-card">
+            <div class="step-num">4</div>
+            <h3>Colabora en tu Nicho</h3>
+            <p>Filtra canales con etiqueta <strong>Colab</strong> y propón menciones o playlists compartidas para cruzar audiencias reales.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Escalamiento e Invitaciones -->
+    <section id="escalamiento" class="section">
+      <div class="container scale-grid">
+        <div class="scale-cards">
+          <article class="step-card">
+            <div class="step-num">1</div>
+            <h3>Todos Siguen a @JeydedMusic</h3>
+            <p>Todo creador nuevo debe seguir a <code>@JeydedMusic</code> para entrar, generando un flujo constante de suscriptores reales hacia tu canal.</p>
+          </article>
+          <article class="step-card">
+            <div class="step-num">2</div>
+            <h3>Turnos Justos 1:1</h3>
+            <p>Quien da apoyo gana puntos y canjea turnos garantizados. Al recibir apoyo su ficha rota para dar paso al siguiente creador.</p>
+          </article>
+          <article class="step-card">
+            <div class="step-num">3</div>
+            <h3>Lista para 1M+ Fichas</h3>
+            <p>Carga paginada (9 por vista), sin iframes pesados en portada y soporte de fragmentos estáticos por CDN para cero congestión.</p>
+          </article>
+        </div>
+
+        <aside class="invite-generator-card">
+          <h3>Invita Creadores y Sube al Top</h3>
+          <p class="muted">
+            Comparte tu enlace <code>?ref=@tuusuario</code> en grupos, Shorts o pestaña Comunidad. Quien entre se suscribirá a <code>@JeydedMusic</code> y luego apoyará los canales de la vitrina.
+          </p>
+          <div class="invite-input-group">
+            <input
+              type="text"
+              id="myHandleInput"
+              placeholder="Tu @usuario (ej. @JeydedMusic)"
+              aria-label="Tu usuario de YouTube para generar enlace"
+            />
+            <button id="btnGenerateRefLink" type="button" class="btn btn-primary">
+              Copiar Link
+            </button>
+          </div>
+          <div id="generatedLinkPreview" class="generated-link-box hidden"></div>
+          <span id="copyFeedback" class="copy-feedback" aria-live="polite"></span>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Programa de Socios de Marketing (Afiliados · Cupo Inicial 2) -->
+    <section id="socios" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="pill">Programa de Socios de Marketing · 20% Comisión</span>
+          <h2>Socios de Marketing y Afiliados</h2>
+          <p id="affSlotsStatus" class="muted">
+            Cupo inicial limitado a <strong>2 socios activos</strong> (0/2 ocupados). Comisión automática del 20% en USDT por cada pago referido y liberación automática tras 30 días de inactividad.
+          </p>
+        </div>
+
+        <div class="affiliate-grid">
+          <div class="affiliate-card">
+            <h3>Tu Panel de Socio</h3>
+            <div id="affJoinBox">
+              <p class="muted" style="margin:0 0 0.75rem;font-size:0.86rem;">
+                Activa tu perfil de socio (cupo inicial: 2 socios) para obtener tu enlace único y ganar <strong>20% automático en USDT</strong> por cada paquete pagado desde tu link.
+              </p>
+              <form id="affJoinForm" class="join-form">
+                <div class="form-grid-2">
+                  <div class="form-row">
+                    <label for="affName">Tu nombre *</label>
+                    <input id="affName" type="text" required placeholder="Ej. Carlos Media" />
+                  </div>
+                  <div class="form-row">
+                    <label for="affHandle">Tu @usuario de enlace *</label>
+                    <input id="affHandle" type="text" required placeholder="@tusocio" />
+                  </div>
+                </div>
+                <div class="form-row">
+                  <label for="affBep20">Tu billetera USDT (Red BEP-20) *</label>
+                  <input id="affBep20" type="text" required placeholder="0x..." />
+                </div>
+                <div class="form-row">
+                  <label for="affBinancePay">Tu ID / correo de Binance Pay (opcional)</label>
+                  <input id="affBinancePay" type="text" placeholder="Pay ID o correo Binance" />
+                </div>
+                <button id="btnAffJoin" type="submit" class="btn btn-primary">Activar Cupo de Socio (20% Comisión)</button>
+              </form>
+            </div>
+
+            <div id="affDashboard" class="hidden" style="display:grid;gap:0.85rem;">
+              <div class="usdt-address-box" style="margin:0;">
+                <div><strong>Tu Enlace Único de Socio:</strong></div>
+                <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                  <code id="affUniqueLink" class="wallet-code" style="flex:1;"></code>
+                  <button id="btnCopyAffLink" type="button" class="btn btn-secondary">Copiar Link</button>
+                </div>
+              </div>
+
+              <div class="affiliate-metrics-grid">
+                <div class="aff-stat">
+                  <strong id="affMetricRegs">0</strong>
+                  <span>Registros</span>
+                </div>
+                <div class="aff-stat">
+                  <strong id="affMetricPays">0</strong>
+                  <span>Pagos referidos</span>
+                </div>
+                <div class="aff-stat">
+                  <strong id="affMetricVol">$0</strong>
+                  <span>Volumen USDT</span>
+                </div>
+                <div class="aff-stat is-gold">
+                  <strong id="affMetricBal">$0.00</strong>
+                  <span>Saldo (20%)</span>
+                </div>
+              </div>
+
+              <form id="affBinanceForm" class="join-form">
+                <div class="form-grid-2">
+                  <div class="form-row">
+                    <label for="affEditBep20">Billetera USDT BEP-20 (Retiro semanal)</label>
+                    <input id="affEditBep20" type="text" placeholder="0x..." />
+                  </div>
+                  <div class="form-row">
+                    <label for="affEditPayId">Binance Pay ID / Correo</label>
+                    <input id="affEditPayId" type="text" placeholder="Pay ID" />
+                  </div>
+                </div>
+                <div class="admin-controls-row">
+                  <button type="submit" class="btn btn-secondary">Guardar Datos Binance</button>
+                  <button id="btnAffRequestPayout" type="button" class="btn btn-primary">Solicitar Liquidación Semanal (Mín. 20 USDT)</button>
+                </div>
+              </form>
+              <div id="affPayoutStatus" class="api-verify-status hidden" aria-live="polite"></div>
+            </div>
+          </div>
+
+          <aside class="script-card">
+            <h3>Guion y Lineamientos para Redes Sociales</h3>
+            <p class="muted" style="margin:0;font-size:0.84rem;">
+              Usa este enfoque al difundir en TikTok, Shorts, Reels, grupos o YouTube: presenta la plataforma como una <strong>red de apoyo gratuita para creadores nuevos</strong> y destaca los planes pagos solo como acelerador opcional sin esperas (con VIP 200 USDT como máxima prioridad).
+            </p>
+            <pre id="affScriptPreview" class="script-preview"></pre>
+            <div class="admin-controls-row">
+              <button id="btnCopyAffScript" type="button" class="btn btn-secondary">Copiar Guion con mi Enlace</button>
+            </div>
+            <div class="pack-rule-note">
+              Reglas de socio: 20% automático sobre cada pago referido · Liquidaciones semanales manuales desde 20 USDT · Inactividad de 30 días libera el cupo automáticamente.
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel de Administrador (Exclusivo para jeydedmusic@gmail.com) -->
+    <section id="adminSection" class="section admin-section hidden" aria-label="Panel de Administrador">
+      <div class="container">
+        <div class="section-header" style="text-align:left;margin:0 0 1.25rem;max-width:none;">
+          <span class="badge badge-vip">Acceso Exclusivo Administrador</span>
+          <h2 style="margin-top:0.5rem;">Panel de Control Manual</h2>
+          <p class="muted">Autorizado únicamente para <strong>jeydedmusic@gmail.com</strong>.</p>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-controls-row" style="justify-content:space-between;">
+            <div>
+              <strong>Cupo de Socios de Marketing:</strong>
+              <span id="adminCapLabel" class="muted">2 cupos habilitados</span>
+            </div>
+            <div class="admin-controls-row">
+              <input id="adminCapInput" type="number" min="1" max="100" value="2" style="width:90px;padding:0.45rem 0.65rem;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+              <button id="btnAdminSaveCap" type="button" class="btn btn-primary">Actualizar Cupo</button>
+              <button id="btnAdminRefresh" type="button" class="btn btn-secondary">Actualizar Datos</button>
+            </div>
+          </div>
+
+          <h3 style="margin:0.5rem 0 0;font-size:1rem;">Socios Activos y Suspendidos</h3>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Socio</th>
+                  <th>Estado</th>
+                  <th>Reg / Pagos</th>
+                  <th>Volumen</th>
+                  <th>Saldo USDT</th>
+                  <th>Datos Binance</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="adminAffiliatesBody"></tbody>
+            </table>
+          </div>
+
+          <h3 style="margin:0.5rem 0 0;font-size:1rem;">Pagos USDT / Binance Pay Recientes</h3>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Usuario</th>
+                  <th>Paquete</th>
+                  <th>Método</th>
+                  <th>Referido por</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody id="adminPaymentsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacidad, Seguridad y Derechos del Usuario (Transparencia Google OAuth) -->
+    <section id="privacidad" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="pill">Transparencia y Cumplimiento Google API</span>
+          <h2>Política de Privacidad, Seguridad y Derechos</h2>
+          <p>
+            Explicación clara de qué datos recopilamos, cómo protegemos tu cuenta de YouTube y cómo ejercer tus derechos en ImpulsaCreadores.
+          </p>
+        </div>
+
+        <div class="security-grid">
+          <article class="step-card">
+            <h3>1. Qué datos recopilamos</h3>
+            <p>
+              Al conectar tu cuenta con Google/YouTube solicitamos únicamente el permiso de <strong>solo lectura</strong>
+              (<code>youtube.readonly</code>) para leer tu ID de canal, nombre público, <code>@handle</code>, avatar y comprobar
+              acciones solicitadas (suscripción al canal fundador, comentarios públicos y likes). Al publicar una ficha, guardamos solo los datos públicos que ingresas.
+            </p>
+          </article>
+
+          <article class="step-card">
+            <h3>2. Uso limitado y no venta</h3>
+            <p>
+              Usamos tus datos exclusivamente para autenticar tu canal, validar acciones reales y mostrar tu ficha en la vitrina.
+              <strong>Nunca</strong> publicamos en tu nombre, no vendemos datos y cumplimos con la
+              <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" class="footer-link">Política de Datos de Usuario de Google API (Uso Limitado)</a>.
+            </p>
+          </article>
+
+          <article class="step-card">
+            <h3>3. Seguridad de tu sesión</h3>
+            <p>
+              Todas las conexiones usan cifrado <strong>HTTPS/TLS</strong>. Tu token de acceso OAuth vive solo en la memoria temporal de tu navegador durante la sesión activa y se borra al cerrar la pestaña o pulsar <em>Desconectar</em>; nunca se guarda en servidores ni archivos públicos.
+            </p>
+          </article>
+
+          <article class="step-card">
+            <h3>4. Tus derechos y revocación</h3>
+            <p>
+              Puedes acceder, corregir o eliminar manualmente tu ficha desde tu panel personal <strong>Tu Canal</strong> en cualquier momento, desconectar tu sesión arriba y revocar permisos en
+              <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer" class="footer-link">myaccount.google.com/permissions</a>.
+            </p>
+          </article>
+        </div>
+
+        <div class="legal-cta-row">
+          <a href="privacidad.html" class="btn btn-primary">Leer Política de Privacidad Completa</a>
+          <a href="terminos.html" class="btn btn-secondary">Leer Condiciones del Servicio</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>ImpulsaCreadores</strong> — Creado por
+        <a id="footerFounderLink" href="https://www.youtube.com/@JeydedMusic" target="_blank" rel="noopener noreferrer" class="footer-link">Jeyded Music</a>
+      </p>
+      <p class="footer-legal-links">
+        <a href="privacidad.html">Política de Privacidad y Seguridad</a> ·
+        <a href="terminos.html">Condiciones del Servicio</a>
+      </p>
+    </div>
+  </footer>
+
+  <!-- Modal: Pasarela de Pago (USDT BEP-20 / Binance Pay + Webhooks) -->
+  <div id="paymentModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle">
+    <div class="modal-backdrop" data-close="paymentModal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h3 id="paymentModalTitle">Pagar Paquete de Impulso</h3>
+          <span id="paymentModalSub" class="muted modal-subtitle">Validación automática por BEP-20 / Webhook Binance Pay</span>
+        </div>
+        <button class="modal-close" type="button" data-close="paymentModal" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+        <div>
+          <strong id="payPackLabel" style="font-size:1.1rem;">20 USDT → 500 puntos</strong>
+          <div class="muted" style="font-size:0.8rem;">Orden: <code id="payOrderId">ORD-...</code></div>
+        </div>
+        <span id="payStatusBadge" class="pay-status-badge">⏳ Esperando pago</span>
+      </div>
+
+      <div class="pay-method-tabs" role="tablist">
+        <button id="tabPayBep20" type="button" class="pay-method-btn active">USDT Red BEP-20 (Principal)</button>
+        <button id="tabPayBinance" type="button" class="pay-method-btn">Binance Pay</button>
+      </div>
+
+      <div class="pay-gateway-card">
+        <div id="payBep20Info">
+          <div style="font-size:0.84rem;margin-bottom:0.4rem;">
+            Envía exactamente <strong id="payExactAmount">20 USDT</strong> usando la red <strong>BNB Smart Chain (BEP-20)</strong> a esta dirección:
+          </div>
+          <div class="wallet-copy-row">
+            <code id="payWalletAddress" class="wallet-code" style="flex:1;">0xbec39de5065622d420b8f301dd3d9aa94035b46b</code>
+            <button id="btnCopyPayWallet" type="button" class="btn btn-secondary">Copiar Dirección</button>
+          </div>
+        </div>
+
+        <div id="payBinanceInfo" class="hidden">
+          <div style="font-size:0.84rem;margin-bottom:0.4rem;">
+            Envía <strong id="payExactAmountBinance">20 USDT</strong> por <strong>Binance Pay</strong> a la cuenta del creador o red BEP-20 vinculada e indica tu <code>@usuario</code> y el código de orden <code id="payOrderNote">ORD-...</code>.
+          </div>
+          <div class="wallet-copy-row">
+            <code class="wallet-code" style="flex:1;">0xbec39de5065622d420b8f301dd3d9aa94035b46b</code>
+            <button id="btnCopyPayOrder" type="button" class="btn btn-secondary">Copiar Código Orden</button>
+          </div>
+        </div>
+
+        <div class="pay-breakdown-box" id="payBreakdownBox"></div>
+      </div>
+
+      <form id="paymentVerifyForm" class="join-form">
+        <div class="form-row">
+          <label for="payTxInput">Hash de transacción BEP-20 (0x...) o ID de orden Binance Pay</label>
+          <input id="payTxInput" type="text" placeholder="Ej. 0x... (para validación automática inmediata en blockchain)" />
+        </div>
+        <div id="payFeedback" class="api-verify-status hidden" aria-live="polite"></div>
+        <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+          <button id="btnCheckWebhook" type="button" class="btn btn-secondary">Comprobar Webhook</button>
+          <button id="btnConfirmPayment" type="submit" class="btn btn-primary">Verificar y Aprobar Pago</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Reproductor con Temporizador de Retención -->
+  <div id="videoModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="videoModalTitle">
+    <div class="modal-backdrop" data-close="videoModal"></div>
+    <div class="modal-content modal-video">
+      <div class="modal-header">
+        <div>
+          <h3 id="videoModalTitle">Video destacado</h3>
+          <span id="videoModalSubtitle" class="muted modal-subtitle"></span>
+        </div>
+        <button class="modal-close" type="button" data-close="videoModal" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="video-frame-wrap">
+        <div id="ytPlayerMount" class="yt-player-mount"></div>
+      </div>
+
+      <div class="retention-box" id="retentionBox">
+        <div class="retention-head">
+          <span id="retentionLabel">▶ Dale Play aquí o ábrelo en tu YouTube conectado (<strong>15s</strong>)</span>
+          <span id="retentionTimerText" class="retention-seconds">En pausa · 15s</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="retentionBarFill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Verificación real de Comentario y Like -->
+      <div class="api-verify-box" id="videoApiVerifyBox">
+        <div class="api-verify-row">
+          <input id="verifyActionHandle" type="text" placeholder="Tu @usuario en YouTube (para comprobar comentario)" aria-label="Tu @usuario en YouTube" />
+          <button id="btnVerifyComment" type="button" class="btn btn-secondary">
+            💬 Comprobar Comentario (+6 pts)
+          </button>
+          <button id="btnVerifyLike" type="button" class="btn btn-secondary">
+            👍 Comprobar Like (+4 pts)
+          </button>
+        </div>
+        <div id="videoVerifyStatus" class="api-verify-status hidden" aria-live="polite"></div>
+      </div>
+
+      <div class="modal-footer-row">
+        <button id="btnMarkSupported" type="button" class="btn btn-secondary" disabled>
+          ▶ Reproduce 15s reales para Vista (+4 pts)
+        </button>
+        <a id="videoYoutubeLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+          Abrir en YouTube (Comentar / Like) ↗
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Sumar mi Canal (con Paso 1 Obligatorio: Seguir a @JeydedMusic) -->
+  <div id="joinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="joinModalTitle">
+    <div class="modal-backdrop" data-close="joinModal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="joinModalTitle">Agregar tu Ficha Gratis</h3>
+        <button class="modal-close" type="button" data-close="joinModal" aria-label="Cerrar">✕</button>
+      </div>
+
+      <!-- Paso 1 Obligatorio: Verificación real de suscripción -->
+      <div id="founderGateBox" class="founder-gate-box">
+        <div class="founder-gate-top">
+          <strong>Paso 1 (Verificado por API): Suscríbete a @JeydedMusic</strong>
+          <span id="founderStepBadge" class="badge badge-founder">No verificado</span>
+        </div>
+        <p class="muted">
+          Sin verificación real no se suman puntos ni se publica la ficha. Suscríbete en YouTube, escribe tu <code>@usuario</code> y pulsa <strong>Verificar Suscripción</strong> (si tus suscripciones son privadas, hazlas públicas temporalmente en <a href="https://www.youtube.com/account_privacy" target="_blank" rel="noopener noreferrer" class="footer-link">Privacidad de YouTube</a>).
+        </p>
+        <div class="gate-verify-inputs">
+          <input id="gateUserHandle" type="text" placeholder="Tu @usuario de YouTube (ej. @tucanal)" aria-label="Tu @usuario para verificar suscripción" />
+        </div>
+        <div class="founder-gate-actions">
+          <button id="btnVerifyFounderOAuth" type="button" class="btn btn-primary">
+            🔐 Conectar YouTube y Verificar (+20 pts)
+          </button>
+          <a id="modalFounderLink" href="https://www.youtube.com/@JeydedMusic?sub_confirmation=1" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+            Suscribirme a @JeydedMusic ↗
+          </a>
+          <button id="btnVerifyFounderSub" type="button" class="btn btn-secondary">
+            Verificar por @usuario
+          </button>
+        </div>
+        <div id="founderGateStatus" class="api-verify-status hidden" aria-live="polite"></div>
+      </div>
+
+      <form id="joinForm" class="join-form">
+        <div class="form-row">
+          <label for="fName">Nombre de tu canal *</label>
+          <input id="fName" name="name" type="text" required placeholder="Ej. Tu Nombre o Canal" />
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="fCategory">Nicho principal *</label>
+            <select id="fCategory" name="category" required>
+              <option value="Música y Producción">Música y Producción</option>
+              <option value="Tecnología">Tecnología</option>
+              <option value="Gaming">Gaming</option>
+              <option value="Educación">Educación</option>
+              <option value="Vlogs y Estilo">Vlogs y Estilo</option>
+              <option value="Finanzas y Negocios">Finanzas y Negocios</option>
+              <option value="Cocina y Hogar">Cocina y Hogar</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="fHandle">Handle (@usuario) *</label>
+            <input id="fHandle" name="handle" type="text" required placeholder="@tucanal" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label for="fChannelUrl">Enlace de tu canal de YouTube *</label>
+          <input id="fChannelUrl" name="channelUrl" type="url" required placeholder="https://www.youtube.com/@tucanal" />
+        </div>
+
+        <div class="form-row">
+          <label for="fVideoUrl">Enlace de tu video destacado *</label>
+          <input id="fVideoUrl" name="videoUrl" type="url" required placeholder="https://www.youtube.com/watch?v=..." />
+          <div id="formThumbPreview" class="form-thumb-preview hidden">
+            <img id="formThumbImg" src="" alt="Vista previa de tu miniatura" />
+            <span>✓ Miniatura detectada automáticamente</span>
+          </div>
+          <span id="formVideoError" class="form-field-error hidden">
+            ⚠ Pega el enlace de un video específico (watch?v=..., youtu.be/... o /shorts/...), no el enlace general del canal.
+          </span>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="fInvitedBy">¿Quién te invitó?</label>
+            <input id="fInvitedBy" name="invitedBy" type="text" placeholder="@JeydedMusic" />
+          </div>
+          <div class="form-row">
+            <label for="fRedeemType">¿En qué quieres canjear tus puntos?</label>
+            <select id="fRedeemType" name="redeemType">
+              <option value="2|Vistas Reales">👁️ Vistas Reales (2 pts c/u)</option>
+              <option value="3|Likes Reales">👍 Likes Reales (3 pts c/u)</option>
+              <option value="5|Comentarios Reales">💬 Comentarios Reales (5 pts c/u)</option>
+              <option value="10|Suscriptores Afines">🔔 Suscriptores Afines (10 pts c/u)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-redeem-box">
+          <div class="form-redeem-top">
+            <label for="fRedeemPoints">¿Cuántos puntos quieres aplicar a este video?</label>
+            <span id="formWalletBalance" class="badge badge-collab">Saldo: 0 pts</span>
+          </div>
+          <div class="form-redeem-input-row">
+            <input id="fRedeemPoints" name="redeemPoints" type="number" min="0" max="10000" step="1" value="20" placeholder="Ej. 25" />
+            <div class="quick-pts-row">
+              <button type="button" class="btn-chip-pts" data-pts="0">0</button>
+              <button type="button" class="btn-chip-pts" data-pts="10">10</button>
+              <button type="button" class="btn-chip-pts" data-pts="20">20</button>
+              <button type="button" class="btn-chip-pts" data-pts="25">25</button>
+              <button type="button" class="btn-chip-pts" data-pts="all">Todo</button>
+            </div>
+          </div>
+          <div id="fRedeemEquivalence" class="form-eq-preview" aria-live="polite">
+            20 puntos equivalen a <strong>10 Vistas Reales</strong>.
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label for="fPitch">Descripción corta de tu canal *</label>
+          <textarea id="fPitch" name="pitch" rows="2" required placeholder="Ej. De qué trata tu contenido y qué tipo de apoyo o colaboración buscas."></textarea>
+        </div>
+
+        <label class="toggle-collab">
+          <input id="fCollab" name="openToCollab" type="checkbox" checked />
+          <span>Abierto/a a colaboraciones</span>
+        </label>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="btnSubmitChannel" disabled>
+            🔒 Completa el Paso 1 para Publicar
+          </button>
+        </div>
+      </form>
+
+      <div id="submissionResult" class="submission-result hidden">
+        <p id="submissionStatusText" class="success-banner">
+          ✓ ¡Ficha publicada! Tu video permanecerá activo hasta consumir sus puntos o cumplir su límite de tiempo.
+        </p>
+        <div class="result-buttons">
+          <button id="btnShareOwnCard" type="button" class="btn btn-primary">Copiar mi link para traer visitas</button>
+          <a id="btnExternalSubmit" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary hidden">
+            Ver en servidor ↗
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastNotice" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

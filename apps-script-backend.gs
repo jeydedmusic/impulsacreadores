@@ -1,0 +1,1448 @@
+/**
+ * BACKEND 100% GRATUITO CON VERIFICACIÓN REAL DE YOUTUBE (Google Sheets + Apps Script)
+ *
+ * REQUISITO PARA VERIFICAR SUSCRIPCIONES, COMENTARIOS Y LIKES REALES:
+ * 1. Obtén gratis una YouTube Data API v3 Key en Google Cloud Console (10,000 unidades/día gratis).
+ * 2. Pégala abajo en YOUTUBE_API_KEY (o en Propiedades del Script como YOUTUBE_API_KEY).
+ * 3. Opcional: para verificar Likes y suscripciones privadas, configura un OAuth Client ID web
+ *    en creators.json ("googleClientId") con el scope youtube.readonly.
+ */
+
+const AUTO_APPROVE = true;
+const FOUNDER_HANDLE = "@JeydedMusic";
+// Pega aquí tu clave gratuita de YouTube Data API v3 (o configúrala en Propiedades del Proyecto -> YOUTUBE_API_KEY)
+const YOUTUBE_API_KEY = "AIzaSyD9xOEisWn4cE3xSZBbSQaSgwL1SGcZMDI";
+// Opcional: si ya sabes tu Channel ID (empieza por UC...), pégalo aquí para ahorrar consultas
+const FOUNDER_CHANNEL_ID = "UC3XMJ61-6qThDqHWQ0zYrXw";
+const ADMIN_EMAIL = "jeydedmusic@gmail.com";
+const BEP20_RECEIVE_WALLET = "0xbec39de5065622d420b8f301dd3d9aa94035b46b";
+const BEP20_USDT_CONTRACT = "0x55d398326f99059ff775485246999027b3197955";
+const BSC_RPC_URL = "https://bsc-dataseed.binance.org/";
+const HIGH_TRAFFIC_THRESHOLD = 10; // Activa límite de 30 min solo cuando hay >10 fichas regulares
+const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
+
+const PACKAGES_MAP = {
+  "pack-20": { usdt: 20, points: 500, vip: false },
+  "pack-50": { usdt: 50, points: 1250, vip: false },
+  "pack-100": { usdt: 100, points: 2500, vip: false },
+  "pack-200": { usdt: 200, points: 5000, vip: true }
+};
+
+const HEADERS = [
+  "ID",
+  "Timestamp",
+  "Nombre",
+  "Handle",
+  "Categoria",
+  "ChannelUrl",
+  "VideoUrl",
+  "Pitch",
+  "Colab",
+  "InvitedBy",
+  "Estado",
+  "Referrals",
+  "Karma",
+  "BoostPoints",
+  "BoostQuota",
+  "BoostGoal",
+  "BoostedAt",
+  "SupportsReceived",
+  "FounderSubVerificado",
+  "OrderCost",
+  "OrderQuota",
+  "OrderStartSupports",
+  "IsVip200"
+];
+
+const VERIFY_HEADERS = [
+  "Timestamp",
+  "Handle",
+  "ChannelID",
+  "Tipo",
+  "TargetID",
+  "Metodo",
+  "Puntos"
+];
+
+const WALLET_HEADERS = [
+  "Handle",
+  "ChannelID",
+  "Puntos",
+  "TotalGanados",
+  "TotalCanjeados",
+  "UpdatedAt",
+  "HasVip200"
+];
+
+const PAYMENT_HEADERS = [
+  "Timestamp",
+  "OrderID",
+  "Handle",
+  "PackID",
+  "USDT",
+  "Puntos",
+  "Metodo",
+  "TxHash",
+  "ReferredBy",
+  "Estado"
+];
+
+const AFFILIATE_HEADERS = [
+  "Handle",
+  "Nombre",
+  "Bep20Wallet",
+  "BinancePayID",
+  "Estado",
+  "Registros",
+  "Pagos",
+  "VolumenUSDT",
+  "SaldoUSDT",
+  "CreatedAt",
+  "LastActivityAt",
+  "PayoutRequestedAt"
+];
+
+function getPaymentsSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName("Pagos_USDT");
+  if (!sheet) sheet = ss.insertSheet("Pagos_USDT");
+  if (sheet.getLastRow() === 0) sheet.appendRow(PAYMENT_HEADERS);
+  return sheet;
+}
+
+function getAffiliatesSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName("Socios_Marketing");
+  if (!sheet) sheet = ss.insertSheet("Socios_Marketing");
+  if (sheet.getLastRow() === 0) sheet.appendRow(AFFILIATE_HEADERS);
+  return sheet;
+}
+
+function getAffiliateCap() {
+  const val = Number(PropertiesService.getScriptProperties().getProperty("AFFILIATE_CAP") || 2);
+  return val > 0 ? val : 2;
+}
+
+function setAffiliateCap(cap) {
+  PropertiesService.getScriptProperties().setProperty("AFFILIATE_CAP", String(Math.max(1, Math.floor(cap))));
+}
+
+function getGoogleUserEmail(accessToken) {
+  if (!accessToken) return "";
+  const res = UrlFetchApp.fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+    method: "get",
+    headers: { Authorization: "Bearer " + accessToken },
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() >= 400) return "";
+  const data = JSON.parse(res.getContentText() || "{}");
+  return String(data.email || "").trim().toLowerCase();
+}
+
+function isAdminToken(accessToken) {
+  return getGoogleUserEmail(accessToken) === ADMIN_EMAIL.toLowerCase();
+}
+
+function grantVip200(handle, channelId) {
+  const cleanH = "@" + normalizeHandle(handle || channelId);
+  const found = findWalletRow(cleanH, channelId);
+  if (!found) {
+    getWalletSheet().appendRow([cleanH, String(channelId || ""), 0, 0, 0, new Date().toISOString(), "si"]);
+    return;
+  }
+  found.sheet.getRange(found.rowIndex, 7).setValue("si");
+}
+
+function hasVip200Flag(handle, channelId) {
+  const found = findWalletRow(handle, channelId);
+  return Boolean(found && String(found.row[6] || "").toLowerCase() === "si");
+}
+
+function verifyBep20UsdtTxOnChain(txHash, expectedUsdt) {
+  if (!/^0x[a-fA-F0-9]{64}$/.test(String(txHash || ""))) {
+    return { ok: false, error: "Formato de hash BEP-20 inválido." };
+  }
+  const rpcPayload = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "eth_getTransactionReceipt",
+    params: [txHash]
+  };
+  const res = UrlFetchApp.fetch(BSC_RPC_URL, {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify(rpcPayload),
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() >= 400) {
+    return { ok: false, error: "No se pudo consultar la red BEP-20." };
+  }
+  const data = JSON.parse(res.getContentText() || "{}");
+  const receipt = data.result;
+  if (!receipt) {
+    return { ok: false, error: "Transacción aún no confirmada en BSC (BEP-20)." };
+  }
+  if (receipt.status !== "0x1") {
+    return { ok: false, error: "La transacción falló en blockchain." };
+  }
+
+  const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+  const targetWalletHex = BEP20_RECEIVE_WALLET.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const logs = receipt.logs || [];
+  for (let i = 0; i < logs.length; i++) {
+    const log = logs[i];
+    if (String(log.address || "").toLowerCase() !== BEP20_USDT_CONTRACT.toLowerCase()) continue;
+    const topics = log.topics || [];
+    if (
+      String(topics[0] || "").toLowerCase() === transferTopic &&
+      String(topics[2] || "").toLowerCase().replace(/^0x/, "") === targetWalletHex
+    ) {
+      // USDT en BEP-20 usa 18 decimales
+      const rawWei = parseInt(String(log.data || "0x0"), 16);
+      const amountUsdt = rawWei / 1e18;
+      if (amountUsdt + 0.05 >= Number(expectedUsdt || 0)) {
+        return { ok: true, amountUsdt: amountUsdt };
+      }
+      return {
+        ok: false,
+        error: "El monto recibido (" + amountUsdt.toFixed(2) + " USDT) es menor al del paquete (" + expectedUsdt + " USDT)."
+      };
+    }
+  }
+  return { ok: false, error: "La transacción no corresponde a un envío USDT BEP-20 hacia " + BEP20_RECEIVE_WALLET };
+}
+
+function pruneInactiveAffiliatesServer() {
+  const aSheet = getAffiliatesSheet();
+  const rows = aSheet.getDataRange().getValues();
+  const now = Date.now();
+  const maxIdleMs = 30 * 24 * 60 * 60 * 1000;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][4] || "") !== "active") continue;
+    const regs = Number(rows[i][5] || 0);
+    const pays = Number(rows[i][6] || 0);
+    const lastMs = Date.parse(String(rows[i][10] || rows[i][9] || ""));
+    if (!isNaN(lastMs) && now - lastMs >= maxIdleMs && regs === 0 && pays === 0) {
+      aSheet.getRange(i + 1, 5).setValue("inactive_released");
+    }
+  }
+}
+
+function creditAffiliateCommission(inviterHandle, usdtAmount) {
+  const clean = normalizeHandle(inviterHandle);
+  if (!clean) return;
+  const aSheet = getAffiliatesSheet();
+  const rows = aSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (normalizeHandle(rows[i][0]) === clean && String(rows[i][4] || "") === "active") {
+      const prevPays = Number(rows[i][6] || 0);
+      const prevVol = Number(rows[i][7] || 0);
+      const prevBal = Number(rows[i][8] || 0);
+      const commission = Number(usdtAmount || 0) * 0.2;
+      aSheet.getRange(i + 1, 7).setValue(prevPays + 1);
+      aSheet.getRange(i + 1, 8).setValue(prevVol + Number(usdtAmount || 0));
+      aSheet.getRange(i + 1, 9).setValue(prevBal + commission);
+      aSheet.getRange(i + 1, 11).setValue(new Date().toISOString());
+      break;
+    }
+  }
+}
+
+function getApiKey() {
+  const propKey = PropertiesService.getScriptProperties().getProperty("YOUTUBE_API_KEY");
+  return (propKey || YOUTUBE_API_KEY || "").trim();
+}
+
+function getSheet() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(HEADERS);
+  }
+  return sheet;
+}
+
+function getVerifySheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName("Verificaciones_YT");
+  if (!sheet) {
+    sheet = ss.insertSheet("Verificaciones_YT");
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(VERIFY_HEADERS);
+  }
+  return sheet;
+}
+
+function getWalletSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName("Billeteras_YT");
+  if (!sheet) {
+    sheet = ss.insertSheet("Billeteras_YT");
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(WALLET_HEADERS);
+  }
+  return sheet;
+}
+
+function findWalletRow(handle, channelId) {
+  const cleanH = normalizeHandle(handle);
+  const wSheet = getWalletSheet();
+  const rows = wSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (
+      (cleanH && normalizeHandle(rows[i][0]) === cleanH) ||
+      (channelId && String(rows[i][1] || "") === String(channelId))
+    ) {
+      return { sheet: wSheet, rowIndex: i + 1, row: rows[i] };
+    }
+  }
+  return null;
+}
+
+function getWalletBalance(handle, channelId) {
+  const found = findWalletRow(handle, channelId);
+  return found ? Number(found.row[2] || 0) : 0;
+}
+
+function creditWallet(handle, channelId, delta) {
+  const cleanH = "@" + normalizeHandle(handle || channelId);
+  const amount = Math.max(0, Number(delta || 0));
+  const found = findWalletRow(cleanH, channelId);
+  const now = new Date().toISOString();
+  if (!found) {
+    getWalletSheet().appendRow([cleanH, String(channelId || ""), amount, amount, 0, now]);
+    return amount;
+  }
+  const newBalance = Number(found.row[2] || 0) + amount;
+  const newEarned = Number(found.row[3] || 0) + amount;
+  found.sheet.getRange(found.rowIndex, 3).setValue(newBalance);
+  found.sheet.getRange(found.rowIndex, 4).setValue(newEarned);
+  found.sheet.getRange(found.rowIndex, 6).setValue(now);
+  if (channelId && !found.row[1]) {
+    found.sheet.getRange(found.rowIndex, 2).setValue(String(channelId));
+  }
+  return newBalance;
+}
+
+function debitWallet(handle, channelId, cost) {
+  const found = findWalletRow(handle, channelId);
+  const current = found ? Number(found.row[2] || 0) : 0;
+  if (!found || current < cost) {
+    return { ok: false, balance: current };
+  }
+  const newBalance = current - cost;
+  const newSpent = Number(found.row[4] || 0) + cost;
+  found.sheet.getRange(found.rowIndex, 3).setValue(newBalance);
+  found.sheet.getRange(found.rowIndex, 5).setValue(newSpent);
+  found.sheet.getRange(found.rowIndex, 6).setValue(new Date().toISOString());
+  return { ok: true, balance: newBalance };
+}
+
+function refundWallet(handle, channelId, refundAmount) {
+  const cleanH = "@" + normalizeHandle(handle || channelId);
+  const amount = Math.max(0, Number(refundAmount || 0));
+  if (amount <= 0) return getWalletBalance(cleanH, channelId);
+  const found = findWalletRow(cleanH, channelId);
+  const now = new Date().toISOString();
+  if (!found) {
+    getWalletSheet().appendRow([cleanH, String(channelId || ""), amount, 0, 0, now]);
+    return amount;
+  }
+  const newBalance = Number(found.row[2] || 0) + amount;
+  const newSpent = Math.max(0, Number(found.row[4] || 0) - amount);
+  found.sheet.getRange(found.rowIndex, 3).setValue(newBalance);
+  found.sheet.getRange(found.rowIndex, 5).setValue(newSpent);
+  found.sheet.getRange(found.rowIndex, 6).setValue(now);
+  return newBalance;
+}
+
+function settleExpiredBoostOrders(sheet) {
+  const rows = sheet.getDataRange().getValues();
+  if (rows.length < 2) return 0;
+
+  // Cuenta fichas regulares activas (excluye fundador y VIP 200 USDT)
+  const regularActive = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (String(r[10] || "").trim().toLowerCase() !== "aprobado") continue;
+    if (normalizeHandle(r[3]) === normalizeHandle(FOUNDER_HANDLE)) continue;
+    if (String(r[22] || "").toLowerCase() === "si" || r[22] === true) continue;
+    const goalStr = String(r[15] || "").trim();
+    if (goalStr.indexOf("Orden cerrada") === 0 || goalStr.indexOf("Tiempo 30m cumplido") === 0) continue;
+    const supports = Number(r[17] || 0);
+    const totalQuota = Number(r[14] || 0);
+    if (totalQuota > 0 && supports >= totalQuota) continue;
+    regularActive.push({
+      rowIndex: i + 1,
+      row: r,
+      ts: Date.parse(String(r[16] || r[1] || "")) || 0
+    });
+  }
+
+  // Si hay <= 10 fichas regulares, permanecen visibles e indefinidas hasta completar sus metas
+  if (regularActive.length <= HIGH_TRAFFIC_THRESHOLD) {
+    return 0;
+  }
+
+  regularActive.sort(function(a, b) { return a.ts - b.ts; });
+  const activeBlock = regularActive.slice(0, HIGH_TRAFFIC_THRESHOLD);
+  const nowMs = Date.now();
+  let settledCount = 0;
+
+  for (let k = 0; k < activeBlock.length; k++) {
+    const item = activeBlock[k];
+    const r = item.row;
+    const handleStr = String(r[3] || "").trim();
+    const orderCost = Number(r[19] || 0);
+    const orderQuota = Number(r[20] || 0);
+    const orderStartSupports = Number(r[21] || 0);
+    const boostedAtMs = Date.parse(String(r[16] || r[1] || ""));
+    if (isNaN(boostedAtMs) || nowMs - boostedAtMs < ORDER_MAX_MS) continue;
+
+    const currentSupports = Number(r[17] || 0);
+    const consumedTurns = orderQuota > 0 ? Math.min(orderQuota, Math.max(0, currentSupports - orderStartSupports)) : 0;
+
+    if (orderCost > 0 && orderQuota > 0) {
+      const consumedPts = consumedTurns > 0 ? Math.round(orderCost * (consumedTurns / orderQuota)) : 0;
+      const refundPts = consumedTurns === 0 ? orderCost : Math.max(0, orderCost - consumedPts);
+      if (refundPts > 0) {
+        refundWallet(handleStr, "", refundPts);
+      }
+      const prevBoost = Number(r[13] || 0);
+      sheet.getRange(item.rowIndex, 14).setValue(Math.max(0, prevBoost - refundPts));
+      sheet.getRange(item.rowIndex, 15).setValue(currentSupports);
+      sheet.getRange(item.rowIndex, 16).setValue(
+        consumedTurns === 0
+          ? "Tiempo 30m cumplido sin consumo (devueltos " + refundPts + " pts)"
+          : "Orden cerrada a los 30m (devueltos " + refundPts + " pts)"
+      );
+    } else {
+      sheet.getRange(item.rowIndex, 16).setValue("Tiempo 30m cumplido (rotación FIFO)");
+    }
+
+    sheet.getRange(item.rowIndex, 20).setValue(0);
+    sheet.getRange(item.rowIndex, 21).setValue(0);
+    settledCount++;
+  }
+  return settledCount;
+}
+
+function getAllWalletEffortMap() {
+  const map = {};
+  const wSheet = getWalletSheet();
+  const rows = wSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const h = normalizeHandle(rows[i][0]);
+    if (h) {
+      map[h] = {
+        balance: Number(rows[i][2] || 0),
+        effortPoints: Number(rows[i][3] || 0)
+      };
+    }
+  }
+  return map;
+}
+
+function hasClaimedViewToday(handle, videoId) {
+  const clean = normalizeHandle(handle);
+  const todayPrefix = new Date().toISOString().slice(0, 10);
+  const vSheet = getVerifySheet();
+  const rows = vSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (
+      normalizeHandle(rows[i][1]) === clean &&
+      String(rows[i][3]) === "VIEW" &&
+      String(rows[i][4]) === String(videoId) &&
+      String(rows[i][0]).indexOf(todayPrefix) === 0
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function normalizeHandle(h) {
+  return String(h || "").trim().toLowerCase().replace(/^@+/, "");
+}
+
+function ytFetch(path, accessToken) {
+  const apiKey = getApiKey();
+  if (!accessToken && !apiKey) {
+    return { errorStatus: 400, errorMessage: "Falta configurar YOUTUBE_API_KEY en Apps Script." };
+  }
+  const sep = path.indexOf("?") === -1 ? "?" : "&";
+  const url = accessToken
+    ? "https://www.googleapis.com/youtube/v3/" + path
+    : "https://www.googleapis.com/youtube/v3/" + path + sep + "key=" + encodeURIComponent(apiKey);
+
+  const options = {
+    method: "get",
+    muteHttpExceptions: true
+  };
+  if (accessToken) {
+    options.headers = { Authorization: "Bearer " + accessToken };
+  }
+
+  const res = UrlFetchApp.fetch(url, options);
+  const code = res.getResponseCode();
+  const data = JSON.parse(res.getContentText() || "{}");
+  if (code >= 400) {
+    const reason =
+      (data.error && data.error.errors && data.error.errors[0] && data.error.errors[0].reason) || "";
+    const msg = (data.error && data.error.message) || "Error consultando YouTube API";
+    return { errorStatus: code, errorReason: reason, errorMessage: msg };
+  }
+  return { ok: true, data: data };
+}
+
+function resolveChannelId(handleOrUrl, accessToken) {
+  const raw = String(handleOrUrl || "").trim();
+  if (/^UC[a-zA-Z0-9_-]{20,}$/.test(raw)) return raw;
+
+  let handle = raw;
+  const matchHandle = raw.match(/@([a-zA-Z0-9._-]+)/);
+  if (matchHandle) {
+    handle = "@" + matchHandle[1];
+  } else if (!handle.startsWith("@")) {
+    handle = "@" + normalizeHandle(handle);
+  }
+
+  const res = ytFetch("channels?part=id&forHandle=" + encodeURIComponent(handle), accessToken);
+  if (res.ok && res.data.items && res.data.items.length > 0) {
+    return res.data.items[0].id;
+  }
+  return "";
+}
+
+function getFounderChannelId(accessToken) {
+  const cached = PropertiesService.getScriptProperties().getProperty("FOUNDER_CHANNEL_ID") || FOUNDER_CHANNEL_ID;
+  if (cached) return cached.trim();
+  const resolved = resolveChannelId(FOUNDER_HANDLE, accessToken);
+  if (resolved) {
+    PropertiesService.getScriptProperties().setProperty("FOUNDER_CHANNEL_ID", resolved);
+  }
+  return resolved;
+}
+
+function isFounderSubRecorded(handle) {
+  const clean = normalizeHandle(handle);
+  if (!clean) return false;
+  const vSheet = getVerifySheet();
+  const rows = vSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (normalizeHandle(rows[i][1]) === clean && String(rows[i][3]) === "FOUNDER_SUB") {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasClaimedAction(handle, tipo, targetId) {
+  const clean = normalizeHandle(handle);
+  const vSheet = getVerifySheet();
+  const rows = vSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (
+      normalizeHandle(rows[i][1]) === clean &&
+      String(rows[i][3]) === tipo &&
+      String(rows[i][4]) === String(targetId)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getAuthenticatedChannel(accessToken) {
+  if (!accessToken) return null;
+  const res = ytFetch("channels?part=id,snippet&mine=true", accessToken);
+  if (!res.ok || !res.data.items || res.data.items.length === 0) {
+    return null;
+  }
+  const ch = res.data.items[0];
+  return {
+    id: ch.id,
+    title: (ch.snippet && ch.snippet.title) || "",
+    customUrl: (ch.snippet && ch.snippet.customUrl) || ""
+  };
+}
+
+function verifySubscriptionReal(userHandle, targetChannelId, accessToken) {
+  if (accessToken) {
+    const authChannel = getAuthenticatedChannel(accessToken);
+    if (!authChannel) {
+      return { ok: false, error: "Tu cuenta de Google no tiene un canal de YouTube activo o el token expiró." };
+    }
+    const res = ytFetch(
+      "subscriptions?part=snippet&mine=true&forChannelId=" + encodeURIComponent(targetChannelId),
+      accessToken
+    );
+    if (!res.ok) {
+      return { ok: false, error: res.errorMessage };
+    }
+    const items = res.data.items || [];
+    if (items.length === 0) {
+      return { ok: false, error: "Tu cuenta (" + (authChannel.customUrl || authChannel.title) + ") aún no está suscrita a " + FOUNDER_HANDLE + "." };
+    }
+    return {
+      ok: true,
+      channelId: authChannel.id,
+      handle: authChannel.customUrl || userHandle,
+      method: "YouTube Login OAuth (mine=true)"
+    };
+  }
+
+  const userChannelId = resolveChannelId(userHandle, "");
+  if (!userChannelId) {
+    return { ok: false, error: "No encontramos tu canal de YouTube (" + userHandle + "). Revisa tu @usuario." };
+  }
+
+  const subRes = ytFetch(
+    "subscriptions?part=snippet&channelId=" +
+      encodeURIComponent(userChannelId) +
+      "&forChannelId=" +
+      encodeURIComponent(targetChannelId),
+    ""
+  );
+
+  if (!subRes.ok) {
+    if (subRes.errorReason === "subscriptionForbidden") {
+      return {
+        ok: false,
+        privateSubscriptions: true,
+        error:
+          "Tus suscripciones en YouTube están en privado. Para comprobarlo sin costo, desactiva temporalmente 'Mantener en privado todas mis suscripciones' en youtube.com/account_privacy y vuelve a verificar."
+      };
+    }
+    return { ok: false, error: subRes.errorMessage };
+  }
+
+  const items = subRes.data.items || [];
+  if (items.length === 0) {
+    return {
+      ok: false,
+      error: "Aún no aparece tu suscripción a " + FOUNDER_HANDLE + ". Suscríbete en YouTube y reintenta."
+    };
+  }
+
+  return { ok: true, channelId: userChannelId, method: "YouTube Data API (subscriptions)" };
+}
+
+function verifyCommentReal(videoId, userHandle, accessToken) {
+  const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
+  const userChannelId = authChannel ? authChannel.id : resolveChannelId(userHandle, "");
+
+  if (!userChannelId) {
+    return { ok: false, error: "Inicia sesión con YouTube o escribe tu @usuario válido." };
+  }
+
+  const res = ytFetch(
+    "commentThreads?part=snippet&videoId=" + encodeURIComponent(videoId) + "&maxResults=100&order=time",
+    ""
+  );
+  if (!res.ok) {
+    return { ok: false, error: res.errorMessage };
+  }
+
+  const items = res.data.items || [];
+  for (let i = 0; i < items.length; i++) {
+    const top = items[i].snippet && items[i].snippet.topLevelComment && items[i].snippet.topLevelComment.snippet;
+    if (!top) continue;
+    const authorId = top.authorChannelId && top.authorChannelId.value;
+    const text = String(top.textOriginal || top.textDisplay || "").trim();
+    if (authorId === userChannelId) {
+      if (text.split(/\s+/).length < 3) {
+        return {
+          ok: false,
+          error: "Encontramos tu comentario, pero es muy corto. Escribe un comentario genuino de al menos 3 palabras."
+        };
+      }
+      return { ok: true, channelId: userChannelId, method: "YouTube API (commentThreads)" };
+    }
+  }
+
+  return {
+    ok: false,
+    error: "Todavía no aparece un comentario de " + userHandle + " en este video. Comenta en YouTube y reintenta."
+  };
+}
+
+function verifyLikeReal(videoId, accessToken) {
+  if (!accessToken) {
+    return {
+      ok: false,
+      needsOAuth: true,
+      error: "YouTube solo permite comprobar Likes privados iniciando sesión con Google OAuth."
+    };
+  }
+  const res = ytFetch("videos/getRating?id=" + encodeURIComponent(videoId), accessToken);
+  if (!res.ok) {
+    return { ok: false, error: res.errorMessage };
+  }
+  const rating = res.data.items && res.data.items[0] && res.data.items[0].rating;
+  if (rating === "like") {
+    return { ok: true, method: "YouTube OAuth (videos.getRating)" };
+  }
+  return { ok: false, error: "Aún no diste Like a este video con tu cuenta de Google." };
+}
+
+function doGet() {
+  const sheet = getSheet();
+  settleExpiredBoostOrders(sheet);
+  const rows = sheet.getDataRange().getValues();
+  if (rows.length < 2) {
+    return jsonResponse({ creators: [] });
+  }
+
+  const walletMap = getAllWalletEffortMap();
+  const creators = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const estado = String(r[10] || "").trim().toLowerCase();
+    if (estado !== "aprobado") continue;
+
+    const handleStr = String(r[3] || "").trim();
+    const hClean = normalizeHandle(handleStr);
+    const effortInfo = walletMap[hClean] || { effortPoints: 0 };
+    const referrals = Number(r[11] || 0);
+    const goalStr = String(r[15] || "").trim();
+    const quotaNum = Number(r[14] || 0);
+    const supportsNum = Number(r[17] || 0);
+    const isFinished =
+      (quotaNum > 0 && supportsNum >= quotaNum) ||
+      goalStr.indexOf("Orden cerrada") === 0 ||
+      goalStr.indexOf("Tiempo 30m cumplido") === 0;
+
+    creators.push({
+      id: String(r[0] || "sheet-" + (i + 1)),
+      createdAt: String(r[1] || "").trim(),
+      name: String(r[2] || "").trim(),
+      handle: handleStr,
+      category: String(r[4] || "Música y Producción").trim(),
+      channelUrl: String(r[5] || "").trim(),
+      videoUrl: String(r[6] || "").trim(),
+      pitch: String(r[7] || "").trim(),
+      openToCollab: String(r[8] || "").toLowerCase() === "si" || r[8] === true,
+      invitedBy: String(r[9] || "").trim(),
+      tier: referrals >= 2 ? "embajador" : "activo",
+      referrals: referrals,
+      karma: Number(r[12] || 1),
+      effortPoints: effortInfo.effortPoints,
+      boostPoints: Number(r[13] || 0),
+      boostQuota: quotaNum,
+      boostGoal: goalStr,
+      boostedAt: String(r[16] || "").trim(),
+      supportsReceived: supportsNum,
+      orderCost: Number(r[19] || 0),
+      orderQuota: Number(r[20] || 0),
+      orderStartSupports: Number(r[21] || 0),
+      isVip200: String(r[22] || "").toLowerCase() === "si" || r[22] === true,
+      orderFinished: isFinished
+    });
+  }
+
+  return jsonResponse({ creators: creators });
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const payload = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+    const action = payload.action || "";
+    const sheet = getSheet();
+
+    if (action === "verify_founder_sub") {
+      const userHandle = String(payload.handle || "").trim();
+      const accessToken = String(payload.accessToken || "").trim();
+      if (!userHandle && !accessToken) {
+        return jsonResponse({ ok: false, error: "Escribe tu @usuario de YouTube para comprobar tu suscripción." });
+      }
+      if (!getApiKey() && !accessToken) {
+        return jsonResponse({
+          ok: false,
+          missingConfig: true,
+          error: "Falta configurar YOUTUBE_API_KEY en Google Apps Script para verificar suscripciones en YouTube."
+        });
+      }
+
+      const founderChannelId = getFounderChannelId(accessToken);
+      if (!founderChannelId) {
+        return jsonResponse({ ok: false, error: "No se pudo resolver el Channel ID de " + FOUNDER_HANDLE });
+      }
+
+      const check = verifySubscriptionReal(userHandle, founderChannelId, accessToken);
+      if (!check.ok) {
+        return jsonResponse({
+          ok: false,
+          privateSubscriptions: Boolean(check.privateSubscriptions),
+          error: check.error
+        });
+      }
+
+      const cleanHandle = "@" + normalizeHandle(check.handle || userHandle || check.channelId);
+      const alreadyClaimed = isFounderSubRecorded(cleanHandle);
+      let newBalance = getWalletBalance(cleanHandle, check.channelId);
+      if (!alreadyClaimed) {
+        getVerifySheet().appendRow([
+          new Date().toISOString(),
+          cleanHandle,
+          check.channelId,
+          "FOUNDER_SUB",
+          founderChannelId,
+          check.method,
+          20
+        ]);
+        newBalance = creditWallet(cleanHandle, check.channelId, 20);
+      }
+
+      return jsonResponse({
+        ok: true,
+        verified: true,
+        alreadyClaimed: alreadyClaimed,
+        points: alreadyClaimed ? 0 : 20,
+        balance: newBalance,
+        method: check.method
+      });
+    }
+
+    if (action === "get_wallet") {
+      settleExpiredBoostOrders(sheet);
+      const accessToken = String(payload.accessToken || "").trim();
+      const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
+      const effectiveHandle = (authChannel && authChannel.customUrl) || String(payload.handle || "").trim();
+      const chId = (authChannel && authChannel.id) || "";
+      if (!effectiveHandle && !chId) {
+        return jsonResponse({ ok: false, error: "Identidad no provista" });
+      }
+      const hasWallet = Boolean(findWalletRow(effectiveHandle, chId));
+      const balance = getWalletBalance(effectiveHandle, chId);
+      const hasVip200 = hasVip200Flag(effectiveHandle, chId);
+      const subVerified = isFounderSubRecorded(effectiveHandle);
+      return jsonResponse({ ok: true, balance: balance, hasWallet: hasWallet, hasVip200: hasVip200, founderSubVerified: subVerified });
+    }
+
+    if (action === "verify_view") {
+      const videoId = String(payload.videoId || "").trim();
+      const creatorId = String(payload.creatorId || "").trim();
+      const accessToken = String(payload.accessToken || "").trim();
+      const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
+      const effectiveHandle = (authChannel && authChannel.customUrl) || String(payload.handle || "").trim() || (authChannel && authChannel.id) || "";
+      const chId = (authChannel && authChannel.id) || "";
+
+      if (!videoId || !effectiveHandle) {
+        return jsonResponse({ ok: false, error: "Conéctate con YouTube o indica tu @usuario." });
+      }
+      if (hasClaimedViewToday(effectiveHandle, videoId)) {
+        return jsonResponse({
+          ok: false,
+          alreadyClaimed: true,
+          balance: getWalletBalance(effectiveHandle, chId),
+          error: "Ya reclamaste la vista de hoy para este video."
+        });
+      }
+
+      getVerifySheet().appendRow([
+        new Date().toISOString(),
+        "@" + normalizeHandle(effectiveHandle),
+        chId,
+        "VIEW",
+        videoId,
+        accessToken ? "YT.Player + OAuth" : "YT.Player 30s",
+        4
+      ]);
+      const newBalance = creditWallet(effectiveHandle, chId, 4);
+
+      if (creatorId) {
+        const rows = sheet.getDataRange().getValues();
+        for (let i = 1; i < rows.length; i++) {
+          if (String(rows[i][0]) === creatorId) {
+            const currentSupports = Number(rows[i][17] || 0);
+            sheet.getRange(i + 1, 18).setValue(currentSupports + 1);
+            break;
+          }
+        }
+      }
+
+      return jsonResponse({ ok: true, points: 4, balance: newBalance });
+    }
+
+    if (action === "verify_video_actions") {
+      const userHandle = String(payload.handle || "").trim();
+      const videoId = String(payload.videoId || "").trim();
+      const creatorId = String(payload.creatorId || "").trim();
+      const checkComment = Boolean(payload.checkComment);
+      const checkLike = Boolean(payload.checkLike);
+      const accessToken = String(payload.accessToken || "").trim();
+      const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
+      const effectiveHandle = (authChannel && authChannel.customUrl) || userHandle || (authChannel && authChannel.id) || "";
+
+      if (!videoId || !effectiveHandle) {
+        return jsonResponse({ ok: false, error: "Conéctate con YouTube o indica tu @usuario." });
+      }
+      if (!getApiKey() && !accessToken) {
+        return jsonResponse({
+          ok: false,
+          missingConfig: true,
+          error: "Falta configurar YOUTUBE_API_KEY o Google OAuth en el backend."
+        });
+      }
+
+      let awarded = 0;
+      const verifiedActions = [];
+      const errors = [];
+
+      if (checkComment) {
+        if (hasClaimedAction(effectiveHandle, "COMMENT", videoId)) {
+          errors.push("Ya reclamaste el comentario de este video.");
+        } else {
+          const cRes = verifyCommentReal(videoId, effectiveHandle, accessToken);
+          if (cRes.ok) {
+            getVerifySheet().appendRow([
+              new Date().toISOString(),
+              "@" + normalizeHandle(effectiveHandle),
+              cRes.channelId,
+              "COMMENT",
+              videoId,
+              cRes.method,
+              6
+            ]);
+            awarded += 6;
+            verifiedActions.push("Comentario (+6 pts)");
+          } else {
+            errors.push(cRes.error);
+          }
+        }
+      }
+
+      if (checkLike) {
+        if (hasClaimedAction(effectiveHandle, "LIKE", videoId)) {
+          errors.push("Ya reclamaste el Like de este video.");
+        } else {
+          const lRes = verifyLikeReal(videoId, accessToken);
+          if (lRes.ok) {
+            getVerifySheet().appendRow([
+              new Date().toISOString(),
+              "@" + normalizeHandle(effectiveHandle),
+              (authChannel && authChannel.id) || "",
+              "LIKE",
+              videoId,
+              lRes.method,
+              4
+            ]);
+            awarded += 4;
+            verifiedActions.push("Like (+4 pts)");
+          } else {
+            errors.push(lRes.error);
+          }
+        }
+      }
+
+      let newBalance = getWalletBalance(effectiveHandle, (authChannel && authChannel.id) || "");
+      if (awarded > 0) {
+        newBalance = creditWallet(effectiveHandle, (authChannel && authChannel.id) || "", awarded);
+        if (creatorId) {
+          const rows = sheet.getDataRange().getValues();
+          for (let i = 1; i < rows.length; i++) {
+            if (String(rows[i][0]) === creatorId) {
+              const currentSupports = Number(rows[i][17] || 0);
+              sheet.getRange(i + 1, 18).setValue(currentSupports + 1);
+              break;
+            }
+          }
+        }
+      }
+
+      return jsonResponse({
+        ok: awarded > 0,
+        points: awarded,
+        balance: newBalance,
+        verifiedActions: verifiedActions,
+        error: errors.join(" ")
+      });
+    }
+
+    if (action === "submit_creator") {
+      const c = payload.creator || {};
+      const handleClean = normalizeHandle(c.handle);
+      const accessToken = String(payload.accessToken || "").trim();
+      if (!c.name || !handleClean || !c.channelUrl || !c.videoUrl) {
+        return jsonResponse({ ok: false, error: "Campos requeridos incompletos" });
+      }
+      const isFounderSubmission = handleClean === normalizeHandle(FOUNDER_HANDLE);
+      if (!isFounderSubmission && !isFounderSubRecorded(handleClean)) {
+        let verifiedNow = false;
+        if (accessToken) {
+          const founderChId = getFounderChannelId(accessToken);
+          const subCheck = founderChId ? verifySubscriptionReal(c.handle, founderChId, accessToken) : { ok: false };
+          if (subCheck.ok) {
+            getVerifySheet().appendRow([
+              new Date().toISOString(),
+              "@" + handleClean,
+              subCheck.channelId,
+              "FOUNDER_SUB",
+              founderChId,
+              subCheck.method,
+              20
+            ]);
+            creditWallet("@" + handleClean, subCheck.channelId, 20);
+            verifiedNow = true;
+          }
+        }
+        if (!verifiedNow) {
+          return jsonResponse({
+            ok: false,
+            error: "Suscripción a " + FOUNDER_HANDLE + " no verificada en YouTube API. Verifica tu suscripción primero."
+          });
+        }
+      }
+
+      const rows = sheet.getDataRange().getValues();
+      const formattedHandle = "@" + handleClean;
+      const nowIso = new Date().toISOString();
+      const videoNorm = String(c.videoUrl).trim().toLowerCase();
+
+      if (isFounderSubmission) {
+        for (let i = 1; i < rows.length; i++) {
+          if (normalizeHandle(rows[i][3]) === handleClean && String(rows[i][6] || "").trim().toLowerCase() === videoNorm) {
+            sheet.getRange(i + 1, 3).setValue(String(c.name).trim().slice(0, 80));
+            sheet.getRange(i + 1, 5).setValue(String(c.category || "Música y Producción").trim());
+            sheet.getRange(i + 1, 6).setValue(String(c.channelUrl).trim());
+            sheet.getRange(i + 1, 8).setValue(String(c.pitch || "").trim().slice(0, 280));
+            sheet.getRange(i + 1, 14).setValue(999999);
+            sheet.getRange(i + 1, 17).setValue(nowIso);
+            return jsonResponse({ ok: true, id: String(rows[i][0]), approved: true, updated: true });
+          }
+        }
+        const founderId = String(c.id || "founder-" + Date.now());
+        sheet.appendRow([
+          founderId,
+          nowIso,
+          String(c.name).trim().slice(0, 80),
+          formattedHandle,
+          String(c.category || "Música y Producción").trim(),
+          String(c.channelUrl).trim(),
+          String(c.videoUrl).trim(),
+          String(c.pitch || "").trim().slice(0, 280),
+          "si",
+          "",
+          "Aprobado",
+          0,
+          100,
+          999999,
+          0,
+          String(c.boostGoal || "Canal Fundador"),
+          nowIso,
+          0,
+          "fundador"
+        ]);
+        return jsonResponse({ ok: true, id: founderId, approved: true });
+      }
+
+      // Permite múltiples fichas activas por creador, evitando solo repetir exactamente el mismo video
+      let alreadyHasCreatorCard = false;
+      for (let i = 1; i < rows.length; i++) {
+        if (normalizeHandle(rows[i][3]) === handleClean) {
+          alreadyHasCreatorCard = true;
+          if (String(rows[i][6] || "").trim().toLowerCase() === videoNorm) {
+            return jsonResponse({ ok: false, error: "Ya tienes una ficha activa con este mismo video. Usa otro video." });
+          }
+        }
+      }
+
+      const newId = String(c.id || "cr-" + Date.now());
+      const invitedBy = String(c.invitedBy || "").trim();
+      const redeemReq = payload.redeem || null;
+      const initCost = redeemReq ? Math.max(0, Number(redeemReq.cost || 0)) : 0;
+      const initQuota = redeemReq ? Math.max(0, Number(redeemReq.quota || 0)) : 0;
+      const initGoal = redeemReq && redeemReq.rewardLabel
+        ? String(redeemReq.rewardLabel)
+        : String(c.boostGoal || "Vistas, Likes, Comentarios y Suscriptores");
+
+      let updatedBalance = getWalletBalance(formattedHandle, "");
+      if (initCost > 0 && initQuota > 0) {
+        const debitRes = debitWallet(formattedHandle, "", initCost);
+        if (!debitRes.ok) {
+          return jsonResponse({
+            ok: false,
+            balance: debitRes.balance,
+            error: "Saldo insuficiente para aplicar " + initCost + " pts (" + debitRes.balance + " pts disponibles)."
+          });
+        }
+        updatedBalance = debitRes.balance;
+      }
+
+      const isVipCard = Boolean(c.isVip200 || hasVip200Flag(formattedHandle, ""));
+      sheet.appendRow([
+        newId,
+        nowIso,
+        String(c.name).trim().slice(0, 80),
+        formattedHandle,
+        String(c.category || "Música y Producción").trim(),
+        String(c.channelUrl).trim(),
+        String(c.videoUrl).trim(),
+        String(c.pitch || "").trim().slice(0, 280),
+        c.openToCollab ? "si" : "no",
+        invitedBy,
+        AUTO_APPROVE ? "Aprobado" : "Pendiente",
+        0,
+        1,
+        initCost,
+        initQuota,
+        initGoal,
+        nowIso,
+        0,
+        "si (API)",
+        initCost,
+        initQuota,
+        0,
+        isVipCard ? "si" : "no"
+      ]);
+
+      // Bono silencioso al fundador: +10 puntos por cada nuevo creador que entra a la comunidad
+      if (!alreadyHasCreatorCard) {
+        creditWallet(FOUNDER_HANDLE, FOUNDER_CHANNEL_ID, 10);
+      }
+
+      if (invitedBy) {
+        const inviterClean = normalizeHandle(invitedBy);
+        if (inviterClean !== handleClean) {
+          for (let i = 1; i < rows.length; i++) {
+            if (normalizeHandle(rows[i][3]) === inviterClean) {
+              const currentRefs = Number(rows[i][11] || 0);
+              const currentKarma = Number(rows[i][12] || 1);
+              sheet.getRange(i + 1, 12).setValue(currentRefs + 1);
+              sheet.getRange(i + 1, 13).setValue(currentKarma + 5);
+              creditWallet("@" + inviterClean, "", 25);
+              break;
+            }
+          }
+          const aSheet = getAffiliatesSheet();
+          const aRows = aSheet.getDataRange().getValues();
+          for (let j = 1; j < aRows.length; j++) {
+            if (normalizeHandle(aRows[j][0]) === inviterClean && String(aRows[j][4] || "") === "active") {
+              aSheet.getRange(j + 1, 6).setValue(Number(aRows[j][5] || 0) + 1);
+              aSheet.getRange(j + 1, 11).setValue(nowIso);
+              break;
+            }
+          }
+        }
+      }
+
+      return jsonResponse({ ok: true, id: newId, approved: AUTO_APPROVE, balance: updatedBalance, isVip200: isVipCard });
+    }
+
+    if (action === "delete_creator") {
+      const targetId = String(payload.creatorId || "").trim();
+      const accessToken = String(payload.accessToken || "").trim();
+      const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
+      const effectiveHandle = normalizeHandle((authChannel && authChannel.customUrl) || payload.handle || "");
+      if (!targetId || !effectiveHandle) {
+        return jsonResponse({ ok: false, error: "Identidad requerida para eliminar ficha." });
+      }
+      const rows = sheet.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0]) === targetId) {
+          const rowOwner = normalizeHandle(rows[i][3]);
+          if (rowOwner !== effectiveHandle) {
+            return jsonResponse({ ok: false, error: "Solo el dueño de la ficha puede eliminarla." });
+          }
+          sheet.deleteRow(i + 1);
+          return jsonResponse({ ok: true, deletedId: targetId });
+        }
+      }
+      return jsonResponse({ ok: false, error: "Ficha no encontrada." });
+    }
+
+    if (action === "support") {
+      const targetId = String(payload.creatorId || "");
+      if (!targetId) return jsonResponse({ ok: false });
+      const rows = sheet.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0]) === targetId) {
+          const currentSupports = Number(rows[i][17] || 0);
+          sheet.getRange(i + 1, 18).setValue(currentSupports + 1);
+          return jsonResponse({ ok: true, supportsReceived: currentSupports + 1 });
+        }
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    if (action === "redeem") {
+      const targetHandle = normalizeHandle(payload.handle || "");
+      const targetCreatorId = String(payload.creatorId || "").trim();
+      const cost = Number(payload.cost || 0);
+      const quota = Number(payload.quota || 0);
+      const rewardLabel = String(payload.rewardLabel || "");
+      if (!targetHandle || cost <= 0) return jsonResponse({ ok: false });
+
+      const isFounderRedeem = targetHandle === normalizeHandle(FOUNDER_HANDLE);
+      let newBalance = getWalletBalance("@" + targetHandle, "");
+      if (!isFounderRedeem) {
+        const debit = debitWallet("@" + targetHandle, "", cost);
+        if (!debit.ok) {
+          return jsonResponse({
+            ok: false,
+            balance: debit.balance,
+            error: "Saldo insuficiente en el servidor (" + debit.balance + " pts)."
+          });
+        }
+        newBalance = debit.balance;
+      }
+
+      const rows = sheet.getDataRange().getValues();
+      const nowIso = new Date().toISOString();
+      for (let i = 1; i < rows.length; i++) {
+        const matchesId = targetCreatorId && String(rows[i][0]) === targetCreatorId;
+        const matchesHandle = !targetCreatorId && normalizeHandle(rows[i][3]) === targetHandle;
+        if (matchesId || matchesHandle) {
+          const prevBoost = Number(rows[i][13] || 0);
+          const prevQuota = Number(rows[i][14] || 0);
+          const currentSupports = Number(rows[i][17] || 0);
+          const prevOrderCost = Number(rows[i][19] || 0);
+          const prevOrderQuota = Number(rows[i][20] || 0);
+          const prevOrderStart = Number(rows[i][21] || 0);
+          const remainingOldTurns = Math.max(0, prevOrderQuota - Math.max(0, currentSupports - prevOrderStart));
+          const remainingOldCost = prevOrderQuota > 0 ? Math.round(prevOrderCost * (remainingOldTurns / prevOrderQuota)) : 0;
+
+          sheet.getRange(i + 1, 14).setValue(isFounderRedeem ? 999999 : prevBoost + cost);
+          sheet.getRange(i + 1, 15).setValue(Math.max(prevQuota, currentSupports) + quota);
+          sheet.getRange(i + 1, 16).setValue(rewardLabel);
+          sheet.getRange(i + 1, 17).setValue(nowIso);
+          sheet.getRange(i + 1, 20).setValue(remainingOldCost + cost);
+          sheet.getRange(i + 1, 21).setValue(remainingOldTurns + quota);
+          sheet.getRange(i + 1, 22).setValue(currentSupports);
+          if (hasVip200Flag("@" + targetHandle, "")) {
+            sheet.getRange(i + 1, 23).setValue("si");
+          }
+          return jsonResponse({ ok: true, balance: newBalance });
+        }
+      }
+      if (!isFounderRedeem) {
+        creditWallet("@" + targetHandle, "", cost);
+      }
+      return jsonResponse({ ok: false, error: "Ficha no encontrada en la hoja" });
+    }
+
+    if (action === "verify_payment" || action === "webhook_binance_pay") {
+      const packId = String(payload.packId || "pack-20").trim();
+      const pack = PACKAGES_MAP[packId] || { usdt: Number(payload.usdt || 0), points: Number(payload.points || 0), vip: Boolean(payload.vip) };
+      const orderId = String(payload.orderId || ("ORD-" + Date.now())).trim();
+      const txHash = String(payload.txHash || payload.bizId || "").trim();
+      const method = action === "webhook_binance_pay" ? "BINANCE_PAY_WEBHOOK" : String(payload.method || "BEP20");
+      const targetHandle = "@" + normalizeHandle(payload.handle || "");
+      const referredBy = String(payload.referredBy || "").trim();
+      if (!targetHandle || targetHandle === "@" || !txHash || pack.usdt <= 0 || pack.points <= 0) {
+        return jsonResponse({ ok: false, error: "Datos de pago incompletos." });
+      }
+
+      const pSheet = getPaymentsSheet();
+      const pRows = pSheet.getDataRange().getValues();
+      for (let i = 1; i < pRows.length; i++) {
+        if (String(pRows[i][7] || "").toLowerCase() === txHash.toLowerCase()) {
+          return jsonResponse({ ok: false, error: "Esta transacción ya fue procesada anteriormente." });
+        }
+      }
+
+      if (method === "BEP20") {
+        const chainRes = verifyBep20UsdtTxOnChain(txHash, pack.usdt);
+        if (!chainRes.ok) {
+          return jsonResponse({ ok: false, approved: false, error: chainRes.error });
+        }
+      } else if (action === "webhook_binance_pay") {
+        const expectedSecret = PropertiesService.getScriptProperties().getProperty("BINANCE_WEBHOOK_SECRET") || "";
+        if (expectedSecret && String(payload.webhookSecret || "") !== expectedSecret) {
+          return jsonResponse({ ok: false, error: "Firma de webhook inválida." });
+        }
+      } else {
+        return jsonResponse({
+          ok: false,
+          approved: false,
+          error: "Esperando confirmación del webhook de Binance Pay para la orden " + orderId + ". Usa Red BEP-20 con hash 0x... para validación en cadena instantánea."
+        });
+      }
+
+      const newBal = creditWallet(targetHandle, "", pack.points);
+      if (pack.vip) grantVip200(targetHandle, "");
+      if (referredBy) creditAffiliateCommission(referredBy, pack.usdt);
+
+      pSheet.appendRow([
+        new Date().toISOString(),
+        orderId,
+        targetHandle,
+        packId,
+        pack.usdt,
+        pack.points,
+        method,
+        txHash,
+        referredBy,
+        "Pago aprobado"
+      ]);
+
+      return jsonResponse({
+        ok: true,
+        approved: true,
+        status: "Pago aprobado",
+        balance: newBal,
+        hasVip200: Boolean(pack.vip)
+      });
+    }
+
+    if (action === "check_payment_status") {
+      const orderId = String(payload.orderId || "").trim();
+      const txHash = String(payload.txHash || "").trim();
+      const pRows = getPaymentsSheet().getDataRange().getValues();
+      for (let i = 1; i < pRows.length; i++) {
+        if ((orderId && String(pRows[i][1]) === orderId) || (txHash && String(pRows[i][7]) === txHash)) {
+          const handle = String(pRows[i][2] || "");
+          return jsonResponse({
+            ok: true,
+            approved: String(pRows[i][9]) === "Pago aprobado",
+            txHash: String(pRows[i][7]),
+            method: String(pRows[i][6]),
+            balance: getWalletBalance(handle, "")
+          });
+        }
+      }
+      return jsonResponse({ ok: true, approved: false, message: "Orden aún pendiente en webhook." });
+    }
+
+    if (action === "register_affiliate") {
+      pruneInactiveAffiliatesServer();
+      const name = String(payload.name || "").trim();
+      const handle = "@" + normalizeHandle(payload.handle || "");
+      const bep20 = String(payload.bep20Wallet || "").trim();
+      const binancePayId = String(payload.binancePayId || "").trim();
+      if (!name || handle === "@" || !/^0x[a-fA-F0-9]{40}$/.test(bep20)) {
+        return jsonResponse({ ok: false, error: "Datos de socio o billetera BEP-20 inválidos." });
+      }
+      const aSheet = getAffiliatesSheet();
+      const aRows = aSheet.getDataRange().getValues();
+      const cap = getAffiliateCap();
+      let activeCount = 0;
+      for (let i = 1; i < aRows.length; i++) {
+        if (String(aRows[i][4] || "") === "active") {
+          activeCount++;
+        }
+        if (normalizeHandle(aRows[i][0]) === normalizeHandle(handle)) {
+          return jsonResponse({ ok: false, error: "Este usuario ya está registrado en el programa." });
+        }
+      }
+      if (activeCount >= cap) {
+        return jsonResponse({ ok: false, error: "Cupo de socios completo (" + activeCount + "/" + cap + ")." });
+      }
+      const nowIso = new Date().toISOString();
+      aSheet.appendRow([handle, name, bep20, binancePayId, "active", 0, 0, 0, 0, nowIso, nowIso, ""]);
+      return jsonResponse({ ok: true, cap: cap, activeCount: activeCount + 1 });
+    }
+
+    if (action === "update_affiliate_binance") {
+      const handle = normalizeHandle(payload.handle || "");
+      const aSheet = getAffiliatesSheet();
+      const aRows = aSheet.getDataRange().getValues();
+      for (let i = 1; i < aRows.length; i++) {
+        if (normalizeHandle(aRows[i][0]) === handle) {
+          aSheet.getRange(i + 1, 3).setValue(String(payload.bep20Wallet || "").trim());
+          aSheet.getRange(i + 1, 4).setValue(String(payload.binancePayId || "").trim());
+          return jsonResponse({ ok: true });
+        }
+      }
+      return jsonResponse({ ok: false, error: "Socio no encontrado." });
+    }
+
+    if (action === "request_affiliate_payout") {
+      const handle = normalizeHandle(payload.handle || "");
+      const aSheet = getAffiliatesSheet();
+      const aRows = aSheet.getDataRange().getValues();
+      for (let i = 1; i < aRows.length; i++) {
+        if (normalizeHandle(aRows[i][0]) === handle && String(aRows[i][4] || "") === "active") {
+          const bal = Number(aRows[i][8] || 0);
+          if (bal < 20) return jsonResponse({ ok: false, error: "Mínimo de retiro: 20 USDT." });
+          aSheet.getRange(i + 1, 12).setValue(new Date().toISOString());
+          return jsonResponse({ ok: true, balanceUsdt: bal });
+        }
+      }
+      return jsonResponse({ ok: false, error: "Socio no encontrado." });
+    }
+
+    if (action === "admin_get_dashboard") {
+      if (!isAdminToken(String(payload.accessToken || ""))) {
+        return jsonResponse({ ok: false, error: "Acceso denegado: exclusivo para " + ADMIN_EMAIL });
+      }
+      pruneInactiveAffiliatesServer();
+      const aRows = getAffiliatesSheet().getDataRange().getValues();
+      const affiliates = [];
+      for (let i = 1; i < aRows.length; i++) {
+        affiliates.push({
+          handle: String(aRows[i][0]),
+          name: String(aRows[i][1]),
+          bep20Wallet: String(aRows[i][2]),
+          binancePayId: String(aRows[i][3]),
+          status: String(aRows[i][4]),
+          registrations: Number(aRows[i][5] || 0),
+          paidCount: Number(aRows[i][6] || 0),
+          volumeUsdt: Number(aRows[i][7] || 0),
+          balanceUsdt: Number(aRows[i][8] || 0),
+          createdAt: String(aRows[i][9]),
+          lastActivityAt: String(aRows[i][10]),
+          payoutRequestedAt: String(aRows[i][11] || "")
+        });
+      }
+      const pRows = getPaymentsSheet().getDataRange().getValues();
+      const payments = [];
+      for (let j = pRows.length - 1; j >= 1 && payments.length < 40; j--) {
+        payments.push({
+          date: String(pRows[j][0]),
+          orderId: String(pRows[j][1]),
+          handle: String(pRows[j][2]),
+          packId: String(pRows[j][3]),
+          usdt: Number(pRows[j][4] || 0),
+          points: Number(pRows[j][5] || 0),
+          method: String(pRows[j][6]),
+          txHash: String(pRows[j][7]),
+          referredBy: String(pRows[j][8]),
+          status: String(pRows[j][9])
+        });
+      }
+      return jsonResponse({ ok: true, affiliateCap: getAffiliateCap(), affiliates: affiliates, payments: payments });
+    }
+
+    if (action === "admin_set_affiliate_cap") {
+      if (!isAdminToken(String(payload.accessToken || ""))) {
+        return jsonResponse({ ok: false, error: "Acceso denegado." });
+      }
+      setAffiliateCap(Number(payload.cap || 2));
+      return jsonResponse({ ok: true, affiliateCap: getAffiliateCap() });
+    }
+
+    if (action === "admin_set_affiliate_status") {
+      if (!isAdminToken(String(payload.accessToken || ""))) {
+        return jsonResponse({ ok: false, error: "Acceso denegado." });
+      }
+      const handle = normalizeHandle(payload.handle || "");
+      const status = String(payload.status || "suspended");
+      const aSheet = getAffiliatesSheet();
+      const aRows = aSheet.getDataRange().getValues();
+      for (let i = 1; i < aRows.length; i++) {
+        if (normalizeHandle(aRows[i][0]) === handle) {
+          aSheet.getRange(i + 1, 5).setValue(status);
+          return jsonResponse({ ok: true, status: status });
+        }
+      }
+      return jsonResponse({ ok: false, error: "Socio no encontrado." });
+    }
+
+    return jsonResponse({ ok: false, error: "Acción desconocida" });
+  } catch (err) {
+    return jsonResponse({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function jsonResponse(payload) {
+  return ContentService
+    .createTextOutput(JSON.stringify(payload))
+    .setMimeType(ContentService.MimeType.JSON);
+}

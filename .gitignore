@@ -1,0 +1,13 @@
+# Ejecutables y paquetes compilados
+*.exe
+*.zip
+
+# Python cache
+scripts/__pycache__/
+*.pyc
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

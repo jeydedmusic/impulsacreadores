@@ -1,0 +1,55 @@
+{
+  "communityName": "ImpulsaCreadores",
+  "tagline": "Red de Apoyo para Creadores de YouTube",
+  "submitFormUrl": "",
+  "creatorsApiUrl": "https://script.google.com/macros/s/AKfycbw_Pjnb8Teo78Ub7fZXZXXP93R_2YrpDfOebzlAgknK6cp15HgI4QKZbUu84UVE_6Fo/exec",
+  "manifestUrl": "",
+  "googleClientId": "218749685095-j1aiheib01dvolfs830or4tkvmlmjook.apps.googleusercontent.com",
+  "adminEmail": "jeydedmusic@gmail.com",
+  "paymentConfig": {
+    "primaryNetwork": "BEP-20 (BNB Smart Chain)",
+    "bep20Wallet": "0xbec39de5065622d420b8f301dd3d9aa94035b46b",
+    "usdtContractBep20": "0x55d398326f99059ff775485246999027b3197955",
+    "binancePaySupported": true,
+    "binancePayLabel": "Binance Pay / Transferencia Interna USDT"
+  },
+  "packages": [
+    { "id": "pack-20", "usdt": 20, "points": 500, "subsEq": 50, "vip": false },
+    { "id": "pack-50", "usdt": 50, "points": 1250, "subsEq": 125, "vip": false },
+    { "id": "pack-100", "usdt": 100, "points": 2500, "subsEq": 250, "vip": false },
+    { "id": "pack-200", "usdt": 200, "points": 5000, "subsEq": 500, "vip": true }
+  ],
+  "affiliateConfig": {
+    "initialCap": 2,
+    "commissionRate": 0.2,
+    "minWithdrawUsdt": 20,
+    "inactivityDays": 30
+  },
+  "pointEconomy": {
+    "viewCost": 2,
+    "likeCost": 3,
+    "commentCost": 5,
+    "subscribeCost": 10,
+    "founderSupportReward": 20,
+    "creatorViewReward": 4,
+    "creatorCommentReward": 6,
+    "creatorLikeReward": 4,
+    "referralReward": 25
+  },
+  "founder": {
+    "id": "founder-main",
+    "name": "Jeyded Music",
+    "handle": "@JeydedMusic",
+    "channelId": "UC3XMJ61-6qThDqHWQ0zYrXw",
+    "category": "Música y Producción",
+    "channelUrl": "https://www.youtube.com/@JeydedMusic",
+    "featuredVideoUrl": "",
+    "featuredVideoTitle": "Beats e instrumentales Afro R&B, Afrobeats y ritmos urbanos",
+    "goalLabel": "Requisito verificado por YouTube API: Suscríbete a @JeydedMusic (+20 pts)",
+    "pitch": "Productor musical y creador de esta comunidad. Suscríbete a mi canal para desbloquear tu ficha gratis y ganar +20 pts.",
+    "collabIdea": "Abierto a colaboraciones con cantantes, creadores que necesiten beats y canales de música.",
+    "rewardPoints": 20,
+    "isFounder": true
+  },
+  "creators": []
+}
