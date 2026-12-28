@@ -192,6 +192,7 @@ const els = {
   partnerDashboardContent: document.getElementById("partnerDashboardContent"),
   affPartnerBadgeInfo: document.getElementById("affPartnerBadgeInfo"),
   affWeeklyTimer: document.getElementById("affWeeklyTimer"),
+  btnRefreshPartnerPanel: document.getElementById("btnRefreshPartnerPanel"),
   affUniqueLink: document.getElementById("affUniqueLink"),
   btnCopyAffLink: document.getElementById("btnCopyAffLink"),
   affMetricRegs: document.getElementById("affMetricRegs"),
@@ -1131,6 +1132,27 @@ async function init() {
     }
     updateWeeklyCountdownUi();
   }, 30000);
+
+  // Actualización en tiempo real del panel de Socios (compras y comisiones de referidos al instante)
+  setInterval(() => {
+    if (
+      document.visibilityState === "visible" &&
+      state.activeView === "partner" &&
+      isPartnerUser() &&
+      state.creatorsApiUrl &&
+      state.apiAvailable
+    ) {
+      const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
+      if (h) syncWalletFromServer(h, state.oauthToken || "");
+    }
+  }, 12000);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && state.activeView === "partner" && isPartnerUser()) {
+      const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
+      if (h && state.creatorsApiUrl && state.apiAvailable) syncWalletFromServer(h, state.oauthToken || "");
+    }
+  });
 }
 
 function renderFooter() {
@@ -2688,12 +2710,12 @@ function finalizeApprovedPayment(order, txHash, serverRes = null) {
     saveLocalPayments(payments);
   }
 
-  const refH = wallet.referredBy || state.referredBy;
+  const refH = serverRes?.referredBy || wallet.referredBy || state.referredBy;
   if (refH && !serverRes) {
     recordLocalAffiliatePayment(refH, order.usdt, activeHandle);
   } else if (refH && serverRes) {
     // Asegura reflejo local inmediato del gasto del referido en el panel si se prueba en la misma sesión
-    recordLocalAffiliatePayment(refH, order.usdt, activeHandle, true);
+    recordLocalAffiliatePayment(refH, order.usdt, activeHandle, false);
   }
 
   if (els.payStatusBadge) {
@@ -4183,6 +4205,14 @@ function bindEvents() {
   if (els.paymentVerifyForm) els.paymentVerifyForm.addEventListener("submit", handlePaymentSubmit);
 
   if (els.affJoinForm) els.affJoinForm.addEventListener("submit", handleAffiliateJoin);
+  if (els.btnRefreshPartnerPanel) {
+    els.btnRefreshPartnerPanel.addEventListener("click", async () => {
+      const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
+      if (!h) return;
+      await syncWalletFromServer(h, state.oauthToken || "");
+      showToast("✓ Panel de socio actualizado con los últimos datos.");
+    });
+  }
   if (els.btnCopyAffLink) {
     els.btnCopyAffLink.addEventListener("click", async () => {
       const url = els.affUniqueLink?.textContent || "";

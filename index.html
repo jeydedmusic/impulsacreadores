@@ -568,8 +568,13 @@
                   <h3 style="margin:0;">Tus Métricas y Ganancias (20% Comisión)</h3>
                   <span id="affPartnerBadgeInfo" class="muted" style="font-size:0.84rem;"></span>
                 </div>
-                <div id="affWeeklyTimer" class="weekly-timer-banner">
-                  ⏳ Próxima ventana de retiro semanal: calculando...
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                  <div id="affWeeklyTimer" class="weekly-timer-banner">
+                    ⏳ Próxima ventana de retiro semanal: calculando...
+                  </div>
+                  <button id="btnRefreshPartnerPanel" type="button" class="btn btn-secondary" style="padding:0.42rem 0.7rem;font-size:0.78rem;">
+                    🔄 Actualizar en vivo
+                  </button>
                 </div>
               </div>
 
@@ -916,12 +921,36 @@
         </div>
 
         <div class="pay-breakdown-box" id="payBreakdownBox"></div>
+
+        <div class="pay-warning-box">
+          <strong>⚠️ Advertencia importante antes de enviar tu pago:</strong>
+          <ul>
+            <li>Envía <strong>únicamente USDT por la red BSC / BNB Smart Chain (BEP-20)</strong>. Si envías por otra red (TRC-20, ERC-20, etc.) el sistema no podrá validarlo.</li>
+            <li>Envía el <strong>total exacto con comisión incluida</strong> mostrado arriba para que llegue el monto neto completo del paquete.</li>
+            <li>Espera <strong>10 a 30 segundos</strong> hasta que tu envío aparezca como <strong>Confirmed</strong> antes de validarlo.</li>
+          </ul>
+        </div>
+
+        <div class="pay-guide-grid">
+          <div class="pay-guide-steps">
+            <strong>¿Cómo validar tu pago sin errores?</strong>
+            <ol>
+              <li>Tras transferir, abre el detalle de tu transacción en Binance o en la app <a href="https://play.google.com/store/apps/details?id=com.app.bsctrace&hl=es_PA" target="_blank" rel="noopener noreferrer" style="color:#fda4af;text-decoration:underline;">BscTrace (Google Play)</a> / BscScan.</li>
+              <li>Ubica el campo <strong>Txn hash</strong> (empieza por <code>0x...</code>, marcado con el <strong>cuadro rojo</strong> en la imagen) y pulsa copiar. <em>No copies tu dirección <code>From</code> ni el <code>Block</code>.</em></li>
+              <li>Pega ese <code>Txn hash</code> abajo y pulsa <strong>Validar Hash BEP-20</strong>: el sistema aprueba tu pago al instante, te acredita tus puntos automáticamente y genera la comisión (20%) en tiempo real para el socio que te refirió.</li>
+            </ol>
+          </div>
+          <div class="pay-example-box">
+            <img src="assets/txhash-ejemplo.svg" alt="Ejemplo de BscTrace con cuadro rojo marcando el Txn hash" class="pay-example-img" />
+            <small class="muted">Ejemplo en BscTrace: copia solo el texto dentro del cuadro rojo</small>
+          </div>
+        </div>
       </div>
 
       <form id="paymentVerifyForm" class="join-form">
         <div class="form-row">
-          <label for="payTxInput">Hash de transacción BEP-20 (0x...) — opcional si usas detección automática</label>
-          <input id="payTxInput" type="text" placeholder="Ej. 0x... (tu TxID de BSC / Binance)" />
+          <label for="payTxInput">Pega aquí tu Txn hash BEP-20 (empieza por 0x... y tiene 66 caracteres) *</label>
+          <input id="payTxInput" type="text" placeholder="Ej. 0x53f65c39710d6d89e535ef7aa945d4700e95a59e585b671216325786320c7aa6" />
         </div>
         <div id="payFeedback" class="api-verify-status hidden" aria-live="polite"></div>
         <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">

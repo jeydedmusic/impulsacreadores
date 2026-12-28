@@ -17,7 +17,12 @@ const FOUNDER_CHANNEL_ID = "UC3XMJ61-6qThDqHWQ0zYrXw";
 const ADMIN_EMAIL = "jeydedmusic@gmail.com";
 const BEP20_RECEIVE_WALLET = "0xbec39de5065622d420b8f301dd3d9aa94035b46b";
 const BEP20_USDT_CONTRACT = "0x55d398326f99059ff775485246999027b3197955";
-const BSC_RPC_URL = "https://bsc-dataseed.binance.org/";
+const BSC_RPC_URLS = [
+  "https://bsc-dataseed.binance.org/",
+  "https://bsc-dataseed1.defibit.io/",
+  "https://bsc-dataseed1.ninicoin.io/",
+  "https://bsc.publicnode.com"
+];
 const HIGH_TRAFFIC_THRESHOLD = 10; // Activa límite de 30 min solo cuando hay >10 fichas regulares
 const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
 
@@ -393,9 +398,25 @@ function hasVip200Flag(handle, channelId) {
   return Boolean(found && String(found.row[6] || "").toLowerCase() === "si");
 }
 
+function parseTokenAmount18(hexStr) {
+  const cleanHex = String(hexStr || "0x0").replace(/^0x/i, "").replace(/^0+/, "");
+  if (!cleanHex) return 0;
+  try {
+    if (typeof BigInt !== "undefined") {
+      const wei = BigInt("0x" + cleanHex);
+      const whole = Number(wei / BigInt("1000000000000000000"));
+      const frac = Number((wei % BigInt("1000000000000000000")) / BigInt("100000000000000")) / 10000;
+      return whole + frac;
+    }
+  } catch (err) {
+    // Fallback abajo
+  }
+  return parseInt(cleanHex, 16) / 1e18;
+}
+
 function verifyBep20UsdtTxOnChain(txHash, minNetUsdt) {
   if (!/^0x[a-fA-F0-9]{64}$/.test(String(txHash || ""))) {
-    return { ok: false, error: "Formato de hash BEP-20 inválido." };
+    return { ok: false, error: "Formato de hash BEP-20 inválido. Debe empezar por 0x y tener 66 caracteres en total." };
   }
   const rpcPayload = {
     jsonrpc: "2.0",
@@ -403,19 +424,35 @@ function verifyBep20UsdtTxOnChain(txHash, minNetUsdt) {
     method: "eth_getTransactionReceipt",
     params: [txHash]
   };
-  const res = UrlFetchApp.fetch(BSC_RPC_URL, {
-    method: "post",
-    contentType: "application/json",
-    payload: JSON.stringify(rpcPayload),
-    muteHttpExceptions: true
-  });
-  if (res.getResponseCode() >= 400) {
-    return { ok: false, error: "No se pudo consultar la red BEP-20." };
+  let receipt = null;
+  let reachedAnyNode = false;
+
+  for (let u = 0; u < BSC_RPC_URLS.length; u++) {
+    try {
+      const res = UrlFetchApp.fetch(BSC_RPC_URLS[u], {
+        method: "post",
+        contentType: "application/json",
+        payload: JSON.stringify(rpcPayload),
+        muteHttpExceptions: true
+      });
+      if (res.getResponseCode() < 400) {
+        reachedAnyNode = true;
+        const data = JSON.parse(res.getContentText() || "{}");
+        if (data && data.result) {
+          receipt = data.result;
+          break;
+        }
+      }
+    } catch (e) {
+      // Probar siguiente nodo RPC BSC
+    }
   }
-  const data = JSON.parse(res.getContentText() || "{}");
-  const receipt = data.result;
+
+  if (!reachedAnyNode) {
+    return { ok: false, error: "No se pudo consultar la red BEP-20 temporalmente. Intenta de nuevo en unos segundos." };
+  }
   if (!receipt) {
-    return { ok: false, error: "Transacción aún no confirmada en BSC (BEP-20)." };
+    return { ok: false, error: "Transacción aún no confirmada en BSC (BEP-20). Espera 15 segundos a que marque Confirmed." };
   }
   if (receipt.status !== "0x1") {
     return { ok: false, error: "La transacción falló en blockchain." };
@@ -433,8 +470,7 @@ function verifyBep20UsdtTxOnChain(txHash, minNetUsdt) {
       String(topics[2] || "").toLowerCase().replace(/^0x/, "") === targetWalletHex
     ) {
       // USDT en BEP-20 usa 18 decimales; acepta tolerancia por comisión descontada por la red
-      const rawWei = parseInt(String(log.data || "0x0"), 16);
-      const amountUsdt = rawWei / 1e18;
+      const amountUsdt = parseTokenAmount18(log.data || "0x0");
       if (amountUsdt >= Number(minNetUsdt || 0)) {
         return { ok: true, amountUsdt: amountUsdt };
       }
@@ -1545,9 +1581,12 @@ function doPost(e) {
         return jsonResponse({ ok: false, approved: false, error: chainRes.error });
       }
 
+      const walletRowForRef = findWalletRow(targetHandle, "");
+      const effectiveReferredBy = referredBy || (walletRowForRef ? String(walletRowForRef.row[9] || "").trim() : "");
+
       const newBal = creditWallet(targetHandle, "", pack.points);
       if (pack.vip) grantVip200(targetHandle, "");
-      if (referredBy) creditAffiliateCommission(referredBy, pack.usdt, targetHandle);
+      if (effectiveReferredBy) creditAffiliateCommission(effectiveReferredBy, pack.usdt, targetHandle);
 
       pSheet.appendRow([
         new Date().toISOString(),
@@ -1558,7 +1597,7 @@ function doPost(e) {
         pack.points,
         "BEP-20",
         txHash,
-        referredBy,
+        effectiveReferredBy,
         "Pago aprobado",
         chainRes.amountUsdt
       ]);
@@ -1569,6 +1608,7 @@ function doPost(e) {
         status: "Pago aprobado",
         amountUsdt: chainRes.amountUsdt,
         balance: newBal,
+        referredBy: effectiveReferredBy,
         hasVip200: Boolean(pack.vip)
       });
     }

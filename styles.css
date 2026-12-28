@@ -2149,6 +2149,75 @@ code {
   color: var(--ok-text);
 }
 
+.pay-warning-box {
+  background: rgba(225, 29, 72, 0.12);
+  border: 1px solid rgba(225, 29, 72, 0.55);
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.81rem;
+  color: #ffe4e6;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.pay-warning-box ul {
+  margin: 0.15rem 0 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.pay-guide-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 0.85rem;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.85rem;
+}
+
+.pay-guide-steps {
+  font-size: 0.8rem;
+  color: var(--muted);
+  display: grid;
+  gap: 0.4rem;
+}
+
+.pay-guide-steps strong {
+  color: var(--text);
+}
+
+.pay-guide-steps ol {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.pay-example-box {
+  display: grid;
+  gap: 0.35rem;
+  text-align: center;
+}
+
+.pay-example-img {
+  width: 100%;
+  max-width: 260px;
+  margin: 0 auto;
+  border-radius: 10px;
+  border: 2px solid rgba(225, 29, 72, 0.65);
+  background: #f5f6f8;
+  display: block;
+}
+
+@media (max-width: 680px) {
+  .pay-guide-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Affiliate Partner Program (#socios) */
 .affiliate-grid {
   display: grid;
