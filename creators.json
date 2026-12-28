@@ -12,13 +12,13 @@
     "usdtContractBep20": "0x55d398326f99059ff775485246999027b3197955",
     "qrImage": "assets/bep20-qr.jpg",
     "estimatedNetworkFeeUsdt": 0.29,
-    "feeToleranceUsdt": 1.5
+    "buyerPaysFee": true
   },
   "packages": [
-    { "id": "pack-20", "usdt": 20, "estimatedFee": 0.29, "minNetUsdt": 18.5, "points": 500, "subsEq": 50, "vip": false },
-    { "id": "pack-50", "usdt": 50, "estimatedFee": 0.29, "minNetUsdt": 48.5, "points": 1250, "subsEq": 125, "vip": false },
-    { "id": "pack-100", "usdt": 100, "estimatedFee": 0.29, "minNetUsdt": 98.5, "points": 2500, "subsEq": 250, "vip": false },
-    { "id": "pack-200", "usdt": 200, "estimatedFee": 0.29, "minNetUsdt": 198.5, "points": 5000, "subsEq": 500, "vip": true }
+    { "id": "pack-20", "usdt": 20, "networkFee": 0.29, "totalToSend": 20.29, "minNetUsdt": 19.95, "points": 500, "subsEq": 50, "vip": false },
+    { "id": "pack-50", "usdt": 50, "networkFee": 0.29, "totalToSend": 50.29, "minNetUsdt": 49.95, "points": 1250, "subsEq": 125, "vip": false },
+    { "id": "pack-100", "usdt": 100, "networkFee": 0.29, "totalToSend": 100.29, "minNetUsdt": 99.95, "points": 2500, "subsEq": 250, "vip": false },
+    { "id": "pack-200", "usdt": 200, "networkFee": 0.29, "totalToSend": 200.29, "minNetUsdt": 199.95, "points": 5000, "subsEq": 500, "vip": true }
   ],
   "affiliateConfig": {
     "initialCap": 2,

@@ -1,20 +1,20 @@
 :root {
-  --bg: #0e0b16;
-  --bg-alt: #151122;
-  --surface: #1c162d;
-  --surface-elevated: #251e3b;
-  --border: rgba(167, 139, 250, 0.16);
-  --text: #f5f3ff;
-  --muted: #b4accf;
-  --accent: #8b5cf6;
-  --accent-hover: #7c3aed;
-  --accent-soft: rgba(139, 92, 246, 0.16);
+  --bg: #111215;
+  --bg-alt: #17191d;
+  --surface: #1d1f24;
+  --surface-elevated: #25282f;
+  --border: rgba(255, 255, 255, 0.09);
+  --text: #f4f4f5;
+  --muted: #a1a1aa;
+  --accent: #e11d48;
+  --accent-hover: #be123c;
+  --accent-soft: rgba(225, 29, 72, 0.14);
   --pay-red: #e11d48;
   --pay-red-hover: #be123c;
   --gold: #eab308;
-  --gold-soft: rgba(234, 179, 8, 0.14);
-  --green: #d8b4fe;
-  --green-soft: rgba(139, 92, 246, 0.14);
+  --gold-soft: rgba(234, 179, 8, 0.12);
+  --green: #d4d4d8;
+  --green-soft: rgba(255, 255, 255, 0.07);
   --ok-text: #a7f3d0;
   --ok-bg: rgba(16, 185, 129, 0.12);
   --ok-border: rgba(16, 185, 129, 0.32);
@@ -2334,8 +2334,8 @@ code {
 .bep20-fee-note {
   padding: 0.65rem 0.8rem;
   border-radius: 10px;
-  background: rgba(139, 92, 246, 0.12);
-  border: 1px solid rgba(139, 92, 246, 0.35);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
   color: var(--text);
   font-size: 0.81rem;
   display: grid;
@@ -2359,7 +2359,7 @@ code {
 }
 
 .brand-asset-preview {
-  background: #0a0910;
+  background: #111215;
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.75rem;

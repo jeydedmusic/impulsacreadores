@@ -22,10 +22,10 @@ const HIGH_TRAFFIC_THRESHOLD = 10; // Activa límite de 30 min solo cuando hay >
 const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
 
 const PACKAGES_MAP = {
-  "pack-20": { usdt: 20, minNet: 18.5, points: 500, vip: false },
-  "pack-50": { usdt: 50, minNet: 48.5, points: 1250, vip: false },
-  "pack-100": { usdt: 100, minNet: 98.5, points: 2500, vip: false },
-  "pack-200": { usdt: 200, minNet: 198.5, points: 5000, vip: true }
+  "pack-20": { usdt: 20, minNet: 19.95, points: 500, vip: false },
+  "pack-50": { usdt: 50, minNet: 49.95, points: 1250, vip: false },
+  "pack-100": { usdt: 100, minNet: 99.95, points: 2500, vip: false },
+  "pack-200": { usdt: 200, minNet: 199.95, points: 5000, vip: true }
 };
 
 const HEADERS = [
@@ -1284,7 +1284,7 @@ function doPost(e) {
         }
       }
 
-      const minNetAccepted = Number(payload.minNetUsdt || pack.minNet || Math.max(1, pack.usdt - 1.5));
+      const minNetAccepted = Number(payload.minNetUsdt || pack.minNet || Math.max(1, pack.usdt - 0.05));
       const chainRes = verifyBep20UsdtTxOnChain(txHash, minNetAccepted);
       if (!chainRes.ok) {
         return jsonResponse({ ok: false, approved: false, error: chainRes.error });

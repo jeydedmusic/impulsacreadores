@@ -38,13 +38,13 @@ const state = {
     bep20Wallet: DEFAULT_BEP20_WALLET,
     primaryNetwork: "BEP-20 (BNB Smart Chain)",
     estimatedNetworkFeeUsdt: 0.29,
-    feeToleranceUsdt: 1.5,
+    buyerPaysFee: true,
   },
   packages: [
-    { id: "pack-20", usdt: 20, estimatedFee: 0.29, minNetUsdt: 18.5, points: 500, subsEq: 50, vip: false },
-    { id: "pack-50", usdt: 50, estimatedFee: 0.29, minNetUsdt: 48.5, points: 1250, subsEq: 125, vip: false },
-    { id: "pack-100", usdt: 100, estimatedFee: 0.29, minNetUsdt: 98.5, points: 2500, subsEq: 250, vip: false },
-    { id: "pack-200", usdt: 200, estimatedFee: 0.29, minNetUsdt: 198.5, points: 5000, subsEq: 500, vip: true },
+    { id: "pack-20", usdt: 20, networkFee: 0.29, totalToSend: 20.29, minNetUsdt: 19.95, points: 500, subsEq: 50, vip: false },
+    { id: "pack-50", usdt: 50, networkFee: 0.29, totalToSend: 50.29, minNetUsdt: 49.95, points: 1250, subsEq: 125, vip: false },
+    { id: "pack-100", usdt: 100, networkFee: 0.29, totalToSend: 100.29, minNetUsdt: 99.95, points: 2500, subsEq: 250, vip: false },
+    { id: "pack-200", usdt: 200, networkFee: 0.29, totalToSend: 200.29, minNetUsdt: 199.95, points: 5000, subsEq: 500, vip: true },
   ],
   affiliateConfig: {
     initialCap: 2,
@@ -104,6 +104,10 @@ const els = {
   adminView: document.getElementById("adminView"),
   partnerSlotNoticeWrap: document.getElementById("partnerSlotNoticeWrap"),
   btnOpenPartnerApplyModal: document.getElementById("btnOpenPartnerApplyModal"),
+  publicPartnerSlotDesc: document.getElementById("publicPartnerSlotDesc"),
+  publicPartnerFullBanner: document.getElementById("publicPartnerFullBanner"),
+  btnPublicPartnerApply: document.getElementById("btnPublicPartnerApply"),
+  btnPublicOpenPartnerPanel: document.getElementById("btnPublicOpenPartnerPanel"),
   grid: document.getElementById("creatorsGrid"),
   loadMoreWrap: document.getElementById("loadMoreWrap"),
   btnLoadMore: document.getElementById("btnLoadMore"),
@@ -929,6 +933,25 @@ function updateRoleTabsUi() {
   if (els.tabViewPartner) els.tabViewPartner.classList.toggle("hidden", !isPartner);
   if (els.tabViewAdmin) els.tabViewAdmin.classList.toggle("hidden", !isAdmin);
   if (els.partnerSlotNoticeWrap) els.partnerSlotNoticeWrap.classList.toggle("hidden", isPartner);
+
+  const cfg = loadAffiliateConfigLocal();
+  const list = pruneInactiveAffiliates(loadAffiliatesLocal());
+  const cap = Number(cfg.initialCap || 2);
+  const activeCount = list.filter((a) => a.status === "active").length;
+  const isFull = activeCount >= cap;
+
+  if (els.publicPartnerSlotDesc) {
+    els.publicPartnerSlotDesc.innerHTML = `Cupo actual limitado a <strong>${cap} socios activos</strong> (<strong>${activeCount}/${cap}</strong> ocupados). Comisión del 20% en USDT sobre pagos referidos y retiros semanales en BEP-20 (mínimo 20 USDT).`;
+  }
+  if (els.publicPartnerFullBanner) {
+    els.publicPartnerFullBanner.classList.toggle("hidden", isPartner || !isFull);
+  }
+  if (els.btnPublicPartnerApply) {
+    els.btnPublicPartnerApply.classList.toggle("hidden", isPartner || isFull);
+  }
+  if (els.btnPublicOpenPartnerPanel) {
+    els.btnPublicOpenPartnerPanel.classList.toggle("hidden", !isPartner);
+  }
 
   if (state.activeView === "partner" && !isPartner) switchView("user");
   if (state.activeView === "admin" && !isAdmin) switchView("user");
@@ -2488,16 +2511,18 @@ function saveLocalPayments(list) {
 
 function openPaymentModal(pack) {
   const walletAddr = state.paymentConfig?.bep20Wallet || DEFAULT_BEP20_WALLET;
-  const estFee = Number(pack.estimatedFee || state.paymentConfig?.estimatedNetworkFeeUsdt || 0.29);
-  const minNet = Number(pack.minNetUsdt || Math.max(1, pack.usdt - Number(state.paymentConfig?.feeToleranceUsdt || 1.5)));
+  const estFee = Number(pack.networkFee || pack.estimatedFee || state.paymentConfig?.estimatedNetworkFeeUsdt || 0.29);
+  const totalToSend = Number(pack.totalToSend || (pack.usdt + estFee));
+  const minNet = Number(pack.minNetUsdt || Math.max(1, pack.usdt - 0.05));
   const orderId = `ORD-${pack.usdt}-${Date.now().toString().slice(-6)}`;
 
   state.activePaymentOrder = {
     orderId,
     packId: pack.id,
     usdt: pack.usdt,
+    networkFee: estFee,
+    totalToSend,
     minNetUsdt: minNet,
-    estimatedFee: estFee,
     points: pack.points,
     subsEq: pack.subsEq,
     vip: Boolean(pack.vip),
@@ -2505,10 +2530,10 @@ function openPaymentModal(pack) {
   };
 
   if (els.payPackLabel) {
-    els.payPackLabel.textContent = `${pack.usdt} USDT → ${pack.points.toLocaleString("es")} puntos${pack.vip ? " (VIP)" : ""}`;
+    els.payPackLabel.textContent = `${pack.usdt} USDT netos → ${pack.points.toLocaleString("es")} puntos${pack.vip ? " (VIP)" : ""}`;
   }
   if (els.payOrderId) els.payOrderId.textContent = orderId;
-  if (els.payExactAmount) els.payExactAmount.textContent = `${pack.usdt} USDT`;
+  if (els.payExactAmount) els.payExactAmount.textContent = `${totalToSend.toFixed(2)} USDT`;
   if (els.payWalletAddress) els.payWalletAddress.textContent = walletAddr;
   if (els.payTxInput) els.payTxInput.value = "";
   if (els.payFeedback) els.payFeedback.classList.add("hidden");
@@ -2518,11 +2543,10 @@ function openPaymentModal(pack) {
   }
 
   if (els.payFeeToleranceBox) {
-    const netExpected = (pack.usdt - estFee).toFixed(2);
     els.payFeeToleranceBox.innerHTML = `
-      <div><strong>Cálculo automático de comisión Red BEP-20:</strong></div>
-      <div>• Envías: <strong>${pack.usdt} USDT</strong> · Comisión típica red BSC: <strong>~${estFee.toFixed(2)} USDT</strong> · Llega aprox.: <strong>${netExpected} USDT</strong>.</div>
-      <div>• <strong>Tolerancia de comisión:</strong> cualquier monto neto recibido desde <strong>${minNet.toFixed(2)} USDT</strong> por este envío se valida automáticamente como <strong>Pago aprobado</strong> y acredita los ${pack.points.toLocaleString("es")} puntos completos.</div>
+      <div><strong>Comisión BEP-20 cubierta por el comprador:</strong></div>
+      <div>• Plan neto: <strong>${pack.usdt.toFixed(2)} USDT</strong> + Comisión red BEP-20 est.: <strong>${estFee.toFixed(2)} USDT</strong> = <strong>Total a enviar: ${totalToSend.toFixed(2)} USDT</strong>.</div>
+      <div>• Deben llegar al menos <strong>${pack.usdt.toFixed(2)} USDT netos</strong> (margen mínimo técnico ${minNet.toFixed(2)} USDT) a la billetera para aprobar automáticamente y acreditar los ${pack.points.toLocaleString("es")} pts.</div>
     `;
   }
 
@@ -3304,6 +3328,12 @@ function bindEvents() {
   if (els.btnOpenPartnerApplyModal) {
     els.btnOpenPartnerApplyModal.addEventListener("click", openPartnerApplyModal);
   }
+  if (els.btnPublicPartnerApply) {
+    els.btnPublicPartnerApply.addEventListener("click", openPartnerApplyModal);
+  }
+  if (els.btnPublicOpenPartnerPanel) {
+    els.btnPublicOpenPartnerPanel.addEventListener("click", () => switchView("partner"));
+  }
 
   if (els.btnYouTubeLogin) els.btnYouTubeLogin.addEventListener("click", connectYouTubeAccount);
   if (els.btnHeroYouTubeLogin) els.btnHeroYouTubeLogin.addEventListener("click", connectYouTubeAccount);
@@ -3655,11 +3685,14 @@ function bindEvents() {
 
   document.querySelectorAll(".btn-pay-pack").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const usdt = Number(btn.getAttribute("data-usdt") || 20);
+      const fee = Number(btn.getAttribute("data-fee") || 0.29);
       openPaymentModal({
         id: btn.getAttribute("data-pack-id") || "pack-20",
-        usdt: Number(btn.getAttribute("data-usdt") || 20),
-        minNetUsdt: Number(btn.getAttribute("data-min-net") || 18.5),
-        estimatedFee: 0.29,
+        usdt,
+        networkFee: fee,
+        totalToSend: Number(btn.getAttribute("data-total-send") || (usdt + fee)),
+        minNetUsdt: Number(btn.getAttribute("data-min-net") || (usdt - 0.05)),
         points: Number(btn.getAttribute("data-pts") || 500),
         subsEq: Number(btn.getAttribute("data-subs") || 50),
         vip: btn.getAttribute("data-vip") === "true",
