@@ -20,7 +20,7 @@ const VIEW_REWARD_PTS = 4;
 const HIGH_TRAFFIC_THRESHOLD = 10;
 const ORDER_MAX_MS = 30 * 60 * 1000;
 const OWN_POINTS_UNLOCK_TARGET = 20;
-const LOCKED_REFERRAL_BONUS = 20;
+const LOCKED_REFERRAL_BONUS = 50;
 const ADMIN_EMAIL = "jeydedmusic@gmail.com";
 const DEFAULT_BEP20_WALLET = "0xbec39de5065622d420b8f301dd3d9aa94035b46b";
 
@@ -115,6 +115,7 @@ const els = {
   publicPartnerFullBanner: document.getElementById("publicPartnerFullBanner"),
   btnPublicPartnerApply: document.getElementById("btnPublicPartnerApply"),
   btnPublicOpenPartnerPanel: document.getElementById("btnPublicOpenPartnerPanel"),
+  btnHeroPartnerApply: document.getElementById("btnHeroPartnerApply"),
   grid: document.getElementById("creatorsGrid"),
   loadMoreWrap: document.getElementById("loadMoreWrap"),
   btnLoadMore: document.getElementById("btnLoadMore"),
@@ -626,7 +627,7 @@ function processDoubleReferralReleaseLocal(wallet) {
   if (inviterClean) {
     const activeClean = getActiveIdentityHandle();
     if (inviterClean !== activeClean) {
-      // Doble liberación: acredita 20 pts al que refirió
+      // Doble liberación: acredita 50 pts al que refirió
       const map = loadWalletsByHandleMap();
       const invWallet = sanitizeWallet(map[inviterClean] || createEmptyWallet());
       invWallet.points += LOCKED_REFERRAL_BONUS;
@@ -823,7 +824,7 @@ function creditVerifiedPoints(creatorId, amount, markTodaySupport = true, author
   }
 
   if (releaseRes.unlockedNow && releaseRes.bonusAdded > 0) {
-    showToast(`🎉 ¡Completaste 20 pts propios! Se liberaron +${releaseRes.bonusAdded} pts bloqueados para ti y +20 pts para ${formatHandle(releaseRes.inviterClean)}.`);
+    showToast(`🎉 ¡Completaste 20 pts propios! Se liberaron +${releaseRes.bonusAdded} pts para ti y +${LOCKED_REFERRAL_BONUS} pts para ${formatHandle(releaseRes.inviterClean)}.`);
   }
 
   renderWalletAndStats();
@@ -1380,6 +1381,10 @@ async function syncWalletFromServer(handle, accessToken) {
       if (typeof res.lockedPoints === "number" && !wallet.referralBonusUnlocked) {
         wallet.lockedPoints = res.lockedPoints;
       }
+      if (res.bonusUnlocked) {
+        wallet.referralBonusUnlocked = true;
+        wallet.lockedPoints = 0;
+      }
       if (res.hasVip200) wallet.hasVip200 = true;
       if (res.hasPaidPackage) wallet.hasPaidPackage = true;
       saveWallet(wallet, handle);
@@ -1611,15 +1616,14 @@ function getPresenceSessionId() {
 function renderActiveUsersCounter() {
   const count = Math.max(1, Number(state.activeUsersCount || 1));
   if (els.activeUsersCount) {
-    els.activeUsersCount.textContent = count.toLocaleString("es-ES");
+    const dotHtml = '<span class="live-dot-green is-mini" aria-hidden="true"></span>';
+    els.activeUsersCount.innerHTML = `${dotHtml}${count.toLocaleString("es-ES")}`;
   }
   if (els.activeUsersDailyMeta) {
     if (state.dailyStats && typeof state.dailyStats.limit === "number") {
       const dCount = Number(state.dailyStats.count || 0);
       const dLimit = Number(state.dailyStats.limit || 1000);
-      els.activeUsersDailyMeta.textContent = `Hoy: ${dCount.toLocaleString("es-ES")} / ${dLimit.toLocaleString("es-ES")} creadores`;
-    } else {
-      els.activeUsersDailyMeta.textContent = "Conectados impulsando canales";
+      els.activeUsersDailyMeta.textContent = `Hoy: ${dCount.toLocaleString("es-ES")} / ${dLimit.toLocaleString("es-ES")}`;
     }
   }
 }
@@ -3017,7 +3021,7 @@ function buildPartnerScripts(refLink) {
       text: [
         "¿Subes videos a YouTube y te quedas en 10 o 20 vistas aunque le pongas esfuerzo?",
         "No necesitas gastar en anuncios: entra a ImpulsaCreadores, una red donde creadores reales nos apoyamos con vistas de retención, likes, comentarios reales y suscriptores.",
-        "Entras gratis, haces tus primeros puntos apoyando otros canales y además recibes un bono de +20 puntos que se libera al llegar a 20 puntos propios.",
+        "Entras gratis, haces tus primeros puntos apoyando otros canales y además recibes un bono de +50 puntos (= 5 suscriptores) que se libera al llegar a 20 puntos propios.",
         `Pruébalo gratis con mi enlace: ${refLink}`,
       ].join("\n"),
     },
@@ -3026,14 +3030,14 @@ function buildPartnerScripts(refLink) {
       text: [
         "Lo más difícil al empezar en YouTube no es grabar: es conseguir las primeras interacciones reales para que el algoritmo te empiece a recomendar.",
         "En ImpulsaCreadores puedes usar la comunidad 100% gratis ganando puntos por interactuar, y si quieres avanzar sin hacer fila en cola, hay paquetes acelerados en USDT (BEP-20) con prioridad máxima en el plan VIP.",
-        `Empieza aquí y llévate +20 pts bloqueados de bienvenida: ${refLink}`,
+        `Empieza aquí y llévate +50 pts bloqueados (= 5 suscriptores) de bienvenida: ${refLink}`,
       ].join("\n"),
     },
     {
       title: "Guion 3 · Mensaje directo corto para otros YouTubers (WhatsApp / Telegram / Comentarios)",
       text: [
         "Hola colega creador, estoy probando ImpulsaCreadores para intercambiar vistas reales, likes y suscriptores con otros canales en español sin bots.",
-        `Si entras con mi link te dan 20 puntos bloqueados que se liberan apenas sumes 20 puntos apoyando en la vitrina: ${refLink}`,
+        `Si entras con mi link ambos ganamos 50 puntos (= 5 suscriptores) apenas sumes tus primeros 20 puntos apoyando en la vitrina: ${refLink}`,
       ].join("\n"),
     },
   ];
@@ -4260,6 +4264,12 @@ function bindEvents() {
   }
   if (els.btnPublicOpenPartnerPanel) {
     els.btnPublicOpenPartnerPanel.addEventListener("click", () => switchView("partner"));
+  }
+  if (els.btnHeroPartnerApply) {
+    els.btnHeroPartnerApply.addEventListener("click", () => {
+      if (isPartnerUser()) switchView("partner");
+      else openPartnerApplyModal();
+    });
   }
 
   if (els.btnYouTubeLogin) {

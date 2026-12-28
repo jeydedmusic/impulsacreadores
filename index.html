@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#e11d48" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="ImpulsaCreadores — Crece en YouTube con Apoyo Real" />
-  <meta property="og:description" content="Acceso directo sin barreras. Gana puntos interactuando en la vitrina y canjéalos por vistas, likes, comentarios y suscriptores reales." />
+  <meta property="og:description" content="Red de apoyo 100% orgánica entre creadores de YouTube. Gana puntos reales, recibe tráfico en tu canal, invita amigos (+50 pts c/u) o gana 30% semanal como socio." />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="styles.css" />
@@ -16,7 +16,7 @@
 <body>
   <div id="referralBanner" class="ref-banner hidden" role="status">
     <div class="container ref-banner-inner">
-      <span>Invitado/a por <strong id="refInviterHandle">@socio</strong> · Tienes <strong>+20 pts en estado Bloqueado</strong>. Genera 20 puntos propios en la vitrina para liberarlos y recibir doble recompensa.</span>
+      <span>Invitado/a por <strong id="refInviterHandle">@socio</strong> · Tienes <strong>+50 pts en estado Bloqueado (= 5 suscriptores)</strong>. Suma 20 puntos propios en la vitrina para liberarlos y hacer que ambos ganen +50 pts.</span>
       <button id="btnDismissRef" type="button" class="ref-dismiss" aria-label="Ocultar aviso">✕</button>
     </div>
   </div>
@@ -84,11 +84,18 @@
       <section id="canal-principal" class="hero">
         <div class="container hero-layout">
           <div class="hero-copy">
-            <div class="pill">Red de Apoyo 100 % Orgánica · Cero Bots</div>
+            <div class="pill">RED DE APOYO 100% ORGÁNICA · CERO BOTS</div>
             <h1>Deja de pelear solo contra el algoritmo y <span>crece en comunidad</span></h1>
             <p class="hero-subtitle">
-              Únete gratis —sin pagar para entrar ni usar bots— a una red real entre creadores. Suma puntos colaborando, refiriendo o como socio (<strong>hasta 30 %</strong>), canjéalos al crear tu ficha con <strong>rotación justa por bloques de 10</strong> para que todos crezcan y, si quieres avanzar más rápido, impulsa con paquetes de puntos.
+              Gana suscriptores, likes, comentarios y vistas de forma <strong>100% orgánica</strong> apoyando a otros creadores. Suma puntos interactuando, publica tu ficha en la vitrina para atraer tráfico real o genera ingresos semanales como socio.
             </p>
+
+            <div class="hero-instruction-tags" aria-label="Cómo funciona en 3 pasos">
+              <span class="hero-step-tag"><strong>1.</strong> Conecta tu YouTube</span>
+              <span class="hero-step-tag"><strong>2.</strong> Apoya canales (+20 pts propios)</span>
+              <span class="hero-step-tag"><strong>3.</strong> Publica tu ficha y recibe tráfico</span>
+              <span class="hero-step-tag is-gold"><strong>★</strong> O impulsa con paquetes / socios 30%</span>
+            </div>
 
             <div class="hero-cta">
               <button id="btnHeroYouTubeLogin" type="button" class="btn btn-primary btn-lg">
@@ -99,10 +106,15 @@
               </a>
             </div>
 
-            <div class="hero-stats" aria-label="Métricas de la comunidad">
+            <div class="hero-stats is-compact-bar" aria-label="Métricas de la comunidad">
+              <div class="stat is-live-stat">
+                <strong id="activeUsersCount"><span class="live-dot-green is-mini" aria-hidden="true"></span>1</strong>
+                <span>Usuarios activos</span>
+                <span id="activeUsersDailyMeta" class="hidden"></span>
+              </div>
               <div class="stat">
                 <strong id="statCreators">1</strong>
-                <span>Canales activos</span>
+                <span>Canales</span>
               </div>
               <div class="stat">
                 <strong id="statBoosted">1</strong>
@@ -119,24 +131,39 @@
             </div>
           </div>
 
-          <!-- Columna Derecha: Marcador Grande de Usuarios Activos + Progreso Compacto Abajo -->
+          <!-- Columna Derecha: Dos Bloques de Beneficios + Progreso Compacto -->
           <div class="hero-right-stack">
-            <section class="active-users-card" aria-label="Usuarios conectados en tiempo real">
-              <div class="active-users-head">
-                <span class="active-users-label">
-                  <span class="live-dot-green" aria-hidden="true"></span>
-                  USUARIOS ACTIVOS:
-                </span>
-                <span class="active-users-live-tag">EN VIVO</span>
-              </div>
-              <div class="active-users-body">
-                <strong id="activeUsersCount" class="active-users-number">1</strong>
-                <div class="active-users-meta">
-                  <span class="active-users-sub">creadores conectados ahora</span>
-                  <small id="activeUsersDailyMeta" class="muted">Actividad en tiempo real</small>
+            <div class="hero-benefit-cards">
+              <article class="hero-benefit-card">
+                <div class="hero-benefit-icon" aria-hidden="true">🎁</div>
+                <div class="hero-benefit-body">
+                  <div class="hero-benefit-top">
+                    <strong>Afiliados · +50 pts cada uno</strong>
+                    <span class="badge badge-collab">+50 pts (= 5 subs)</span>
+                  </div>
+                  <p>
+                    Invita con tu enlace de afiliado y <strong>ambos ganan 50 puntos (= 5 suscriptores)</strong> cuando tu invitado sume 20 puntos propios.
+                  </p>
+                  <a href="#ganar-gratis" class="hero-benefit-link">Obtener mi link de invitado ↓</a>
                 </div>
-              </div>
-            </section>
+              </article>
+
+              <article class="hero-benefit-card is-partner-highlight">
+                <div class="hero-benefit-icon is-gold" aria-hidden="true">💼</div>
+                <div class="hero-benefit-body">
+                  <div class="hero-benefit-top">
+                    <strong>Programa de Socios · 30% USDT</strong>
+                    <span class="badge badge-vip">Pago semanal</span>
+                  </div>
+                  <p>
+                    ¿Quieres generar ingresos? Únete como socio y <strong>llévate el 30% semanal</strong> en USDT BEP-20 de cada paquete vendido.
+                  </p>
+                  <button id="btnHeroPartnerApply" type="button" class="hero-benefit-link btn-as-link">
+                    Unirme como Socio o ver cupos →
+                  </button>
+                </div>
+              </article>
+            </div>
 
             <!-- Progreso compacto abajo -->
             <aside class="founder-spotlight is-compact" aria-label="Resumen de progreso">
@@ -264,12 +291,12 @@
             <article class="priority-card">
               <div>
                 <div class="priority-card-top">
-                  <span class="badge badge-collab">+20 pts x2</span>
-                  <span class="muted" style="font-size:0.78rem;">Bono doble</span>
+                  <span class="badge badge-collab">+50 pts x2</span>
+                  <span class="muted" style="font-size:0.78rem;">= 5 suscriptores c/u</span>
                 </div>
-                <h3>Invita amigos y ganan 20 puntos los dos</h3>
+                <h3>Invita amigos y ganan 50 puntos los dos</h3>
                 <p>
-                  Comparte tu enlace. Al completar tus invitados sus 20 puntos propios en la vitrina, ambos liberan +20 pts automáticamente.
+                  Quien entra con tu enlace gana +50 pts al completar sus 20 puntos propios en la vitrina, y tú también recibes +50 pts en ese momento.
                 </p>
               </div>
               <div class="priority-card-actions">
@@ -953,7 +980,7 @@
         <strong>Beneficios de ser Socio de Marketing:</strong>
         <ul>
           <li><strong>30% de comisión automática en USDT:</strong> ganas 6, 15, 30 o 60 USDT por cada paquete (20, 50, 100 o 200 USDT) que paguen tus referidos.</li>
-          <li><strong>Más conversiones con bono bloqueado:</strong> tus invitados reciben +20 pts bloqueados al entrar con tu enlace y desbloquean doble recompensa al completar sus 20 puntos propios.</li>
+          <li><strong>Más conversiones con bono de +50 pts:</strong> tus invitados reciben +50 pts bloqueados (= 5 suscriptores) al entrar con tu enlace y ambos ganan +50 pts cuando completen sus 20 puntos propios.</li>
           <li><strong>Retiros semanales BEP-20:</strong> liquida tus ganancias acumuladas desde <strong>20 USDT</strong> directo a tu billetera BSC (BEP-20).</li>
           <li><strong>Panel privado + Kit de marca:</strong> métricas en tiempo real (en proceso, completados y dinero traído), descarga de logotipos oficiales y guiones listos para redes sociales.</li>
         </ul>

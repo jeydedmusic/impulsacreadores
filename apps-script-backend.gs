@@ -26,6 +26,8 @@ const BSC_RPC_URLS = [
 const HIGH_TRAFFIC_THRESHOLD = 10; // Activa límite de 30 min solo cuando hay >10 fichas regulares
 const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
 const DAILY_USER_LIMIT = 1000; // Límite diario para mantener ligera y sin sobrecarga la plataforma
+const REFERRAL_BONUS_POINTS = 50; // Bono doble (50 pts = 5 suscriptores para invitado e invitador)
+const OWN_UNLOCK_TARGET = 20; // Puntos propios requeridos para desbloquear bono y publicar ficha
 const PUBLIC_CACHE_KEY = "IMPULSA_PUBLIC_FEED_V1";
 const PUBLIC_CACHE_TTL_SEC = 25;
 const ACTIVE_PRESENCE_CACHE_KEY = "IMPULSA_ACTIVE_PRESENCE_V1";
@@ -551,7 +553,7 @@ function upsertReferralProgressServer(inviterHandle, invitedHandle, opts) {
     const initPts = Math.max(0, Number(o.points || 0) + Number(o.addPoints || 0));
     const initSpent = Math.max(0, Number(o.addSpentUsdt || 0));
     const initComm = Math.max(0, Number(o.addCommissionUsdt || 0));
-    const initStatus = o.status || (initPts >= 20 ? "completed" : "in_process");
+    const initStatus = o.status || (initPts >= OWN_UNLOCK_TARGET ? "completed" : "in_process");
     rSheet.appendRow([
       "@" + cleanInviter,
       "@" + cleanInvited,
@@ -569,7 +571,7 @@ function upsertReferralProgressServer(inviterHandle, invitedHandle, opts) {
       : Number(rowVals[3] || 0) + Number(o.addPoints || 0);
     const nextSpent = Number(rowVals[4] || 0) + Number(o.addSpentUsdt || 0);
     const nextComm = Number(rowVals[5] || 0) + Number(o.addCommissionUsdt || 0);
-    const nextStatus = o.status || (nextPts >= 20 ? "completed" : String(rowVals[2] || "in_process"));
+    const nextStatus = o.status || (nextPts >= OWN_UNLOCK_TARGET ? "completed" : String(rowVals[2] || "in_process"));
     rSheet.getRange(foundRow, 3).setValue(nextStatus);
     rSheet.getRange(foundRow, 4).setValue(nextPts);
     rSheet.getRange(foundRow, 5).setValue(nextSpent);
@@ -880,8 +882,8 @@ function creditWallet(handle, channelId, delta, isOwnAction) {
     getWalletSheet().appendRow([cleanH, String(channelId || ""), amount, amount, 0, now, "no", ownInit, 0, "", "no"]);
     return amount;
   }
-  const newBalance = Number(found.row[2] || 0) + amount;
-  const newEarned = Number(found.row[3] || 0) + amount;
+  let newBalance = Number(found.row[2] || 0) + amount;
+  let newEarned = Number(found.row[3] || 0) + amount;
   found.sheet.getRange(found.rowIndex, 3).setValue(newBalance);
   found.sheet.getRange(found.rowIndex, 4).setValue(newEarned);
   found.sheet.getRange(found.rowIndex, 6).setValue(now);
@@ -889,10 +891,24 @@ function creditWallet(handle, channelId, delta, isOwnAction) {
     const newOwn = Number(found.row[7] || 0) + amount;
     found.sheet.getRange(found.rowIndex, 8).setValue(newOwn);
     const refBy = String(found.row[9] || "").trim();
-    if (refBy) {
+    const alreadyUnlocked = String(found.row[10] || "").toLowerCase() === "si";
+    if (!alreadyUnlocked && newOwn >= OWN_UNLOCK_TARGET && refBy && normalizeHandle(refBy) !== normalizeHandle(cleanH)) {
+      const lockedToRelease = Math.max(REFERRAL_BONUS_POINTS, Number(found.row[8] || 0));
+      newBalance += lockedToRelease;
+      newEarned += lockedToRelease;
+      found.sheet.getRange(found.rowIndex, 3).setValue(newBalance);
+      found.sheet.getRange(found.rowIndex, 4).setValue(newEarned);
+      found.sheet.getRange(found.rowIndex, 9).setValue(0);
+      found.sheet.getRange(found.rowIndex, 11).setValue("si");
+      creditWallet(refBy, "", REFERRAL_BONUS_POINTS, false);
       upsertReferralProgressServer(refBy, cleanH, {
         points: newOwn,
-        status: newOwn >= 20 ? "completed" : "in_process"
+        status: "completed"
+      });
+    } else if (refBy) {
+      upsertReferralProgressServer(refBy, cleanH, {
+        points: newOwn,
+        status: newOwn >= OWN_UNLOCK_TARGET ? "completed" : "in_process"
       });
     }
   }
@@ -1440,6 +1456,7 @@ function doPost(e) {
       const balance = foundRow ? Number(foundRow.row[2] || 0) : 0;
       const ownEarnedPoints = foundRow ? Number(foundRow.row[7] || foundRow.row[3] || 0) : 0;
       const lockedPoints = foundRow ? Number(foundRow.row[8] || 0) : 0;
+      const bonusUnlocked = foundRow ? String(foundRow.row[10] || "").toLowerCase() === "si" : false;
       const hasVip200 = hasVip200Flag(effectiveHandle, chId);
       const hasPaidPackage = hasPaidPackageServer(effectiveHandle) || hasVip200;
       const subVerified = isFounderSubRecorded(effectiveHandle);
@@ -1452,6 +1469,7 @@ function doPost(e) {
         hasWallet: hasWallet,
         ownEarnedPoints: ownEarnedPoints,
         lockedPoints: lockedPoints,
+        bonusUnlocked: bonusUnlocked,
         hasVip200: hasVip200,
         hasPaidPackage: hasPaidPackage,
         founderSubVerified: subVerified,
@@ -1954,9 +1972,14 @@ function doPost(e) {
         const wFound = findWalletRow(cleanInvited, "");
         const nowIso = new Date().toISOString();
         if (!wFound) {
-          getWalletSheet().appendRow([cleanInvited, "", 0, 0, 0, nowIso, "no", 0, 20, cleanInviter, "no"]);
-        } else if (!String(wFound.row[9] || "").trim()) {
+          getWalletSheet().appendRow([cleanInvited, "", 0, 0, 0, nowIso, "no", 0, REFERRAL_BONUS_POINTS, cleanInviter, "no"]);
+        } else if (
+          !String(wFound.row[9] || "").trim() &&
+          String(wFound.row[10] || "").toLowerCase() !== "si" &&
+          Number(wFound.row[7] || 0) < OWN_UNLOCK_TARGET
+        ) {
           wFound.sheet.getRange(wFound.rowIndex, 10).setValue(cleanInviter);
+          wFound.sheet.getRange(wFound.rowIndex, 9).setValue(Math.max(Number(wFound.row[8] || 0), REFERRAL_BONUS_POINTS));
         }
         const ownPtsNow = wFound ? Number(wFound.row[7] || 0) : 0;
         upsertReferralProgressServer(cleanInviter, cleanInvited, { points: ownPtsNow });
