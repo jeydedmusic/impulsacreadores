@@ -547,7 +547,7 @@ function pruneInactiveAffiliatesServer() {
 function creditAffiliateCommission(inviterHandle, usdtAmount, buyerHandle) {
   const clean = normalizeHandle(inviterHandle);
   if (!clean) return;
-  const commission = Number(usdtAmount || 0) * 0.2;
+  const commission = Math.round(Number(usdtAmount || 0) * 0.3 * 100) / 100;
   const aSheet = getAffiliatesSheet();
   const rows = aSheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {

@@ -49,7 +49,7 @@ const state = {
   ],
   affiliateConfig: {
     initialCap: 2,
-    commissionRate: 0.2,
+    commissionRate: 0.3,
     minWithdrawUsdt: 20,
     payoutCycleDays: 7,
     inactivityDays: 30,
@@ -1049,7 +1049,7 @@ function updateRoleTabsUi() {
   const isFull = activeCount >= cap;
 
   if (els.publicPartnerSlotDesc) {
-    els.publicPartnerSlotDesc.innerHTML = `Cupo actual limitado a <strong>${cap} socios activos</strong> (<strong>${activeCount}/${cap}</strong> ocupados). Comisión del 20% en USDT sobre pagos referidos y retiros semanales en BEP-20 (mínimo 20 USDT).`;
+    els.publicPartnerSlotDesc.innerHTML = `Cupo actual limitado a <strong>${cap} socios activos</strong> (<strong>${activeCount}/${cap}</strong> ocupados). Comisión del 30% en USDT sobre pagos referidos y retiros semanales en BEP-20 (mínimo 20 USDT).`;
   }
   if (els.publicPartnerFullBanner) {
     els.publicPartnerFullBanner.classList.toggle("hidden", isPartner || !isFull);
@@ -2981,7 +2981,7 @@ function pruneInactiveAffiliates(list) {
 function recordLocalAffiliatePayment(inviterHandle, usdtAmount, buyerHandle = "", referralOnly = false) {
   const clean = normalizeHandle(inviterHandle);
   if (!clean) return;
-  const rate = Number(state.affiliateConfig?.commissionRate || 0.2);
+  const rate = Number(state.affiliateConfig?.commissionRate || 0.3);
   const amountNum = Number(usdtAmount || 0);
   const commissionNum = amountNum * rate;
 
@@ -3082,7 +3082,7 @@ function renderPartnerSection() {
 
   const refUrl = buildReferralUrl(myPartner.handle);
   if (els.affPartnerBadgeInfo) {
-    els.affPartnerBadgeInfo.textContent = `Socio activo: ${myPartner.name} (${myPartner.handle}) · Comisión: 20%`;
+    els.affPartnerBadgeInfo.textContent = `Socio activo: ${myPartner.name} (${myPartner.handle}) · Comisión: 30%`;
   }
   updateWeeklyCountdownUi();
   if (els.affUniqueLink) els.affUniqueLink.textContent = refUrl;
@@ -3214,7 +3214,7 @@ function renderPartnerSection() {
       const tr = document.createElement("tr");
       const pts = Number(r.points || r.pointsGenerated || 0);
       const spent = Number(r.spentUsdt || 0);
-      const comm = Number(r.commissionUsdt || (spent > 0 ? spent * 0.2 : 0));
+      const comm = Number(r.commissionUsdt || (spent > 0 ? spent * Number(state.affiliateConfig?.commissionRate || 0.3) : 0));
       tr.innerHTML = `
         <td><strong>${escapeHtml(r.invited || "@creador")}</strong></td>
         <td>${pts.toLocaleString("es")} pts</td>

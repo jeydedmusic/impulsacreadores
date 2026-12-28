@@ -22,7 +22,7 @@
   ],
   "affiliateConfig": {
     "initialCap": 2,
-    "commissionRate": 0.2,
+    "commissionRate": 0.3,
     "minWithdrawUsdt": 20,
     "payoutCycleDays": 7,
     "inactivityDays": 30,
