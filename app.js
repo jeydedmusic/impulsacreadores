@@ -210,6 +210,13 @@ const els = {
   affPayoutStatus: document.getElementById("affPayoutStatus"),
   partnerPayoutBanner: document.getElementById("partnerPayoutBanner"),
   partnerPayoutsBody: document.getElementById("partnerPayoutsBody"),
+  partnerPayoutModal: document.getElementById("partnerPayoutModal"),
+  partnerPayoutSummary: document.getElementById("partnerPayoutSummary"),
+  partnerPayoutForm: document.getElementById("partnerPayoutForm"),
+  partnerModalWallet: document.getElementById("partnerModalWallet"),
+  partnerModalAmount: document.getElementById("partnerModalAmount"),
+  partnerModalFeedback: document.getElementById("partnerModalFeedback"),
+  btnSubmitPartnerPayout: document.getElementById("btnSubmitPartnerPayout"),
   partnerReferralsCountBadge: document.getElementById("partnerReferralsCountBadge"),
   partnerReferralsBody: document.getElementById("partnerReferralsBody"),
   partnerScriptsList: document.getElementById("partnerScriptsList"),
@@ -3061,7 +3068,7 @@ function renderPartnerSection() {
     els.btnAffRequestPayout.disabled = Boolean(activePending);
     els.btnAffRequestPayout.textContent = activePending
       ? "⏳ En espera de validación (mín. 24h)"
-      : "Solicitar Retiro (Mín. 20 USDT)";
+      : "Solicitar Pago (Mín. 20 USDT)";
   }
 
   if (els.partnerPayoutBanner) {
@@ -3313,7 +3320,7 @@ async function handleSaveAffiliateBinance(e) {
   renderAdminSection();
 }
 
-async function handleRequestAffiliatePayout() {
+function openPartnerPayoutModal() {
   const myPartner = getActivePartnerRecord();
   const minUsdt = Number(state.affiliateConfig?.minWithdrawUsdt || 20);
   if (!myPartner) return;
@@ -3326,27 +3333,83 @@ async function handleRequestAffiliatePayout() {
     return;
   }
 
+  if (!els.partnerPayoutModal) return;
+  const availableBal = Number(myPartner.balanceUsdt || 0);
+  const currentWallet = String(els.affEditBep20?.value || myPartner.bep20Wallet || "").trim();
+  const inlineAmt = Number(els.affPayoutAmount?.value || availableBal || minUsdt);
+  const defaultAmt = availableBal >= minUsdt
+    ? Math.min(availableBal, Math.max(minUsdt, inlineAmt || availableBal))
+    : minUsdt;
+
+  if (els.partnerPayoutSummary) {
+    els.partnerPayoutSummary.innerHTML = `
+      <div><strong>Socio:</strong> ${escapeHtml(myPartner.name)} (${escapeHtml(myPartner.handle)})</div>
+      <div><strong>Saldo disponible para retirar:</strong> <span style="color:var(--gold);font-weight:700;">$${availableBal.toFixed(2)} USDT</span> · <strong>Mínimo:</strong> ${minUsdt.toFixed(2)} USDT</div>
+    `;
+  }
+  if (els.partnerModalWallet) els.partnerModalWallet.value = currentWallet;
+  if (els.partnerModalAmount) {
+    els.partnerModalAmount.value = defaultAmt.toFixed(2);
+    els.partnerModalAmount.min = String(minUsdt);
+  }
+  if (els.partnerModalFeedback) {
+    if (availableBal < minUsdt) {
+      showBoxStatus(
+        els.partnerModalFeedback,
+        `Tu saldo disponible es $${availableBal.toFixed(2)} USDT. Al llegar a $${minUsdt.toFixed(2)} USDT podrás enviar tu solicitud al administrador.`,
+        true
+      );
+    } else {
+      els.partnerModalFeedback.classList.add("hidden");
+    }
+  }
+  if (els.btnSubmitPartnerPayout) {
+    els.btnSubmitPartnerPayout.disabled = availableBal < minUsdt;
+  }
+  els.partnerPayoutModal.classList.remove("hidden");
+}
+
+async function handleRequestAffiliatePayout(e) {
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  const myPartner = getActivePartnerRecord();
+  const minUsdt = Number(state.affiliateConfig?.minWithdrawUsdt || 20);
+  const feedbackEl = els.partnerPayoutModal && !els.partnerPayoutModal.classList.contains("hidden")
+    ? els.partnerModalFeedback
+    : els.affPayoutStatus;
+  if (!myPartner) return;
+
+  if (myPartner.payoutRequestedAt || myPartner.lastPayoutStatus === "pending_validation" || myPartner.lastPayoutStatus === "processing") {
+    showBoxStatus(
+      feedbackEl,
+      "⏳ Ya tienes una solicitud En espera de validación. Tu pago llegará en un plazo mínimo de 24 horas."
+    );
+    return;
+  }
+
   const availableBal = Number(myPartner.balanceUsdt || 0);
   if (availableBal < minUsdt) {
     showBoxStatus(
-      els.affPayoutStatus,
+      feedbackEl,
       `Tu saldo disponible es $${availableBal.toFixed(2)} USDT. El mínimo para retirar es ${minUsdt} USDT (menos de ${minUsdt} USDT no se puede solicitar).`,
       true
     );
     return;
   }
 
-  const inputBep20 = String(els.affEditBep20?.value || myPartner.bep20Wallet || "").trim();
+  const modalOpen = Boolean(els.partnerPayoutModal && !els.partnerPayoutModal.classList.contains("hidden"));
+  const inputBep20 = String(
+    (modalOpen ? els.partnerModalWallet?.value : els.affEditBep20?.value) || myPartner.bep20Wallet || ""
+  ).trim();
   if (!/^0x[a-fA-F0-9]{40}$/.test(inputBep20)) {
-    showBoxStatus(els.affPayoutStatus, "Tu billetera BEP-20 es obligatoria. Ingresa una dirección 0x válida arriba.", true);
+    showBoxStatus(feedbackEl, "Tu billetera BEP-20 es obligatoria. Ingresa una dirección 0x válida (42 caracteres).", true);
     return;
   }
 
-  const rawAmt = Number(els.affPayoutAmount?.value || availableBal);
+  const rawAmt = Number((modalOpen ? els.partnerModalAmount?.value : els.affPayoutAmount?.value) || availableBal);
   const amountUsdt = Math.round(rawAmt * 100) / 100;
   if (!amountUsdt || Number.isNaN(amountUsdt) || amountUsdt < minUsdt) {
     showBoxStatus(
-      els.affPayoutStatus,
+      feedbackEl,
       `El monto mínimo por retiro es ${minUsdt.toFixed(2)} USDT. No puedes solicitar menos de $${minUsdt}.`,
       true
     );
@@ -3354,7 +3417,7 @@ async function handleRequestAffiliatePayout() {
   }
   if (amountUsdt > availableBal + 0.001) {
     showBoxStatus(
-      els.affPayoutStatus,
+      feedbackEl,
       `El monto solicitado ($${amountUsdt.toFixed(2)} USDT) supera tu saldo disponible ($${availableBal.toFixed(2)} USDT).`,
       true
     );
@@ -3376,6 +3439,7 @@ async function handleRequestAffiliatePayout() {
       saveAffiliatesLocal(affList);
     }
   }
+  if (els.affEditBep20) els.affEditBep20.value = inputBep20;
 
   let serverRes = null;
   if (state.creatorsApiUrl && state.apiAvailable) {
@@ -3385,7 +3449,7 @@ async function handleRequestAffiliatePayout() {
       amountUsdt,
     });
     if (serverRes && !serverRes.ok) {
-      showBoxStatus(els.affPayoutStatus, serverRes.error || "No se pudo registrar la solicitud.", true);
+      showBoxStatus(feedbackEl, serverRes.error || "No se pudo registrar la solicitud.", true);
       return;
     }
   }
@@ -3428,6 +3492,7 @@ async function handleRequestAffiliatePayout() {
     saveAffiliatePayoutsLocal(poList);
   }
 
+  if (els.partnerPayoutModal) els.partnerPayoutModal.classList.add("hidden");
   showBoxStatus(
     els.affPayoutStatus,
     `⏳ Solicitud por $${amountUsdt.toFixed(2)} USDT enviada (Estado: En espera de validación). Llegará en un plazo mínimo de 24 horas.`
@@ -4336,7 +4401,7 @@ function bindEvents() {
     }
   });
 
-  document.querySelectorAll(".btn-pay-pack").forEach((btn) => {
+  document.querySelectorAll(".btn-pay-pack[data-pack-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const usdt = Number(btn.getAttribute("data-usdt") || 20);
       const fee = Number(btn.getAttribute("data-fee") || 0.29);
@@ -4389,7 +4454,8 @@ function bindEvents() {
     });
   }
   if (els.affBinanceForm) els.affBinanceForm.addEventListener("submit", handleSaveAffiliateBinance);
-  if (els.btnAffRequestPayout) els.btnAffRequestPayout.addEventListener("click", handleRequestAffiliatePayout);
+  if (els.btnAffRequestPayout) els.btnAffRequestPayout.addEventListener("click", openPartnerPayoutModal);
+  if (els.partnerPayoutForm) els.partnerPayoutForm.addEventListener("submit", handleRequestAffiliatePayout);
   if (els.btnAdminSaveCap) els.btnAdminSaveCap.addEventListener("click", handleAdminSaveCap);
   if (els.btnAdminRefresh) els.btnAdminRefresh.addEventListener("click", refreshAdminFromServer);
   if (els.btnAdminPaySelected) els.btnAdminPaySelected.addEventListener("click", openSelectedAdminPayoutModal);
