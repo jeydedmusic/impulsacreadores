@@ -1141,6 +1141,7 @@ async function init() {
   renderMyChannelPanel();
   updateOwnPointsGateUi();
   updateYouTubeAuthUi();
+  refreshAutoInviteLink(true);
   updateRoleTabsUi();
   renderPartnerSection();
   renderAdminSection();
@@ -1346,6 +1347,29 @@ async function syncWalletFromServer(handle, accessToken) {
   }
 }
 
+function refreshAutoInviteLink(forceSync = false) {
+  if (!els.myHandleInput || !els.generatedLinkPreview) return;
+  const activeHandle = state.ytUser?.handle || loadUserHandle() || "";
+  const wasCustom = els.myHandleInput.dataset.customEdited === "true";
+
+  if (activeHandle && (forceSync || !wasCustom || !els.myHandleInput.value.trim())) {
+    els.myHandleInput.value = formatHandle(activeHandle);
+    els.myHandleInput.dataset.customEdited = "";
+  } else if (!activeHandle && forceSync && !wasCustom) {
+    els.myHandleInput.value = "";
+  }
+
+  const currentVal = els.myHandleInput.value.trim();
+  if (currentVal && normalizeHandle(currentVal)) {
+    const formatted = formatHandle(currentVal);
+    els.generatedLinkPreview.textContent = buildReferralUrl(formatted);
+    els.generatedLinkPreview.classList.remove("hidden");
+  } else {
+    els.generatedLinkPreview.textContent = "";
+    els.generatedLinkPreview.classList.add("hidden");
+  }
+}
+
 function updateYouTubeAuthUi() {
   const loggedIn = Boolean(state.ytUser && state.ytUser.handle);
   if (els.btnYouTubeLogin) els.btnYouTubeLogin.classList.toggle("hidden", loggedIn);
@@ -1377,6 +1401,7 @@ function updateYouTubeAuthUi() {
     els.btnHeroYouTubeLogin.textContent = "1. Conectar mi YouTube";
     els.btnHeroYouTubeLogin.className = "btn btn-primary btn-lg";
   }
+  refreshAutoInviteLink(false);
 }
 
 async function connectYouTubeAccount(opts = {}) {
@@ -1452,6 +1477,7 @@ async function connectYouTubeAccount(opts = {}) {
     }
 
     updateYouTubeAuthUi();
+    refreshAutoInviteLink(true);
     updateOwnPointsGateUi();
     updateRoleTabsUi();
     renderWalletAndStats();
@@ -1486,7 +1512,12 @@ function disconnectYouTubeAccount() {
   saveYtProfile(null);
   localStorage.removeItem(USER_HANDLE_KEY);
   localStorage.setItem(WALLET_KEY, JSON.stringify(createEmptyWallet()));
+  if (els.myHandleInput) {
+    els.myHandleInput.dataset.customEdited = "";
+    els.myHandleInput.value = "";
+  }
   updateYouTubeAuthUi();
+  refreshAutoInviteLink(true);
   updateOwnPointsGateUi();
   updateRoleTabsUi();
   renderWalletAndStats();
@@ -4308,14 +4339,36 @@ function bindEvents() {
     });
   }
 
+  if (els.myHandleInput) {
+    els.myHandleInput.addEventListener("input", () => {
+      const val = els.myHandleInput.value.trim();
+      els.myHandleInput.dataset.customEdited = val ? "true" : "";
+      refreshAutoInviteLink(false);
+      if (els.copyFeedback) els.copyFeedback.textContent = "";
+    });
+  }
+
   els.btnGenerateRefLink.addEventListener("click", async () => {
-    const link = buildReferralUrl(els.myHandleInput.value);
-    const inviteMsg = `Estoy usando ImpulsaCreadores para crecer en YouTube. Entra con mi link y gana +20 pts al completar tus acciones: ${link}`;
+    const fallbackHandle = state.ytUser?.handle || loadUserHandle() || "";
+    const rawHandle = (els.myHandleInput?.value || fallbackHandle).trim();
+    if (!normalizeHandle(rawHandle)) {
+      if (els.copyFeedback) {
+        els.copyFeedback.textContent = "Conecta tu YouTube o escribe tu @usuario primero.";
+      }
+      els.myHandleInput?.focus();
+      return;
+    }
+    const formatted = formatHandle(rawHandle);
+    if (els.myHandleInput && !els.myHandleInput.value.trim()) {
+      els.myHandleInput.value = formatted;
+    }
+    const link = buildReferralUrl(formatted);
     els.generatedLinkPreview.textContent = link;
     els.generatedLinkPreview.classList.remove("hidden");
     try {
-      await navigator.clipboard.writeText(inviteMsg);
-      els.copyFeedback.textContent = "✓ Invitación copiada al portapapeles.";
+      await navigator.clipboard.writeText(link);
+      els.copyFeedback.textContent = "✓ Enlace copiado al portapapeles. ¡Listo para pegar!";
+      showToast("✓ Tu enlace de invitado fue copiado.");
     } catch {
       els.copyFeedback.textContent = "Copia tu enlace de arriba.";
     }
