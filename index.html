@@ -119,36 +119,56 @@
             </div>
           </div>
 
-          <!-- Progreso compacto -->
-          <aside class="founder-spotlight" aria-label="Resumen de progreso">
-            <div class="founder-ribbon">
-              <span class="pulse-dot" aria-hidden="true"></span>
-              <span>TU PROGRESO ACTUAL</span>
-            </div>
-            <div class="founder-body" style="display:grid;gap:0.8rem;">
-              <div class="unlock-points-row">
-                <span class="badge badge-collab">Disponibles: <strong id="heroAvailBadge">0 pts</strong></span>
-                <span class="badge badge-locked-pts">Bloqueados: <strong id="heroLockedBadge">0 pts</strong></span>
+          <!-- Columna Derecha: Marcador Grande de Usuarios Activos + Progreso Compacto Abajo -->
+          <div class="hero-right-stack">
+            <section class="active-users-card" aria-label="Usuarios conectados en tiempo real">
+              <div class="active-users-head">
+                <span class="active-users-label">
+                  <span class="live-dot-green" aria-hidden="true"></span>
+                  USUARIOS ACTIVOS:
+                </span>
+                <span class="active-users-live-tag">EN VIVO</span>
               </div>
-
-              <div>
-                <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:0.35rem;">
-                  <strong>Meta inicial para publicar gratis</strong>
-                  <span id="heroOwnProgressCount">0 / 20 pts</span>
+              <div class="active-users-body">
+                <strong id="activeUsersCount" class="active-users-number">1</strong>
+                <div class="active-users-meta">
+                  <span class="active-users-sub">creadores conectados ahora</span>
+                  <small id="activeUsersDailyMeta" class="muted">Actividad en tiempo real</small>
                 </div>
-                <div class="progress-track">
-                  <div id="heroUnlockProgressFill" class="progress-fill" style="width: 0%"></div>
-                </div>
-                <p id="heroUnlockProgressNote" class="muted" style="margin:0.45rem 0 0;font-size:0.82rem;">
-                  Apoya creadores en la vitrina para llegar a 20 pts propios y subir tu ficha.
-                </p>
               </div>
+            </section>
 
-              <a href="#directorio" class="btn btn-primary" style="width:100%;">
-                Empezar a Sumar Puntos ↓
-              </a>
-            </div>
-          </aside>
+            <!-- Progreso compacto abajo -->
+            <aside class="founder-spotlight is-compact" aria-label="Resumen de progreso">
+              <div class="founder-ribbon">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span>TU PROGRESO ACTUAL</span>
+              </div>
+              <div class="founder-body">
+                <div class="unlock-points-row">
+                  <span class="badge badge-collab">Disponibles: <strong id="heroAvailBadge">0 pts</strong></span>
+                  <span class="badge badge-locked-pts">Bloqueados: <strong id="heroLockedBadge">0 pts</strong></span>
+                </div>
+
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:0.79rem;margin-bottom:0.28rem;">
+                    <strong>Meta inicial para publicar gratis</strong>
+                    <span id="heroOwnProgressCount">0 / 20 pts</span>
+                  </div>
+                  <div class="progress-track">
+                    <div id="heroUnlockProgressFill" class="progress-fill" style="width: 0%"></div>
+                  </div>
+                  <p id="heroUnlockProgressNote" class="muted" style="margin:0.35rem 0 0;font-size:0.76rem;line-height:1.35;">
+                    Apoya creadores en la vitrina para llegar a 20 pts propios y subir tu ficha.
+                  </p>
+                </div>
+
+                <a href="#directorio" class="btn btn-primary btn-compact-cta" style="width:100%;">
+                  Empezar a Sumar Puntos ↓
+                </a>
+              </div>
+            </aside>
+          </div>
         </div>
       </section>
 

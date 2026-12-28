@@ -28,6 +28,8 @@ const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
 const DAILY_USER_LIMIT = 1000; // Límite diario para mantener ligera y sin sobrecarga la plataforma
 const PUBLIC_CACHE_KEY = "IMPULSA_PUBLIC_FEED_V1";
 const PUBLIC_CACHE_TTL_SEC = 25;
+const ACTIVE_PRESENCE_CACHE_KEY = "IMPULSA_ACTIVE_PRESENCE_V1";
+const ACTIVE_PRESENCE_WINDOW_MS = 5 * 60 * 1000; // 5 minutos para usuarios conectados en vivo
 
 const PACKAGES_MAP = {
   "pack-20": { usdt: 20, minNet: 19.95, points: 500, vip: false },
@@ -180,6 +182,52 @@ function invalidatePublicCache() {
   } catch (e) {
     // Ignorar error de cache
   }
+}
+
+function getPresenceMapFromCache() {
+  const now = Date.now();
+  let map = {};
+  try {
+    const raw = CacheService.getScriptCache().get(ACTIVE_PRESENCE_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      for (const k in parsed) {
+        if (now - Number(parsed[k] || 0) <= ACTIVE_PRESENCE_WINDOW_MS) {
+          map[k] = Number(parsed[k]);
+        }
+      }
+    }
+  } catch (e) {
+    map = {};
+  }
+  return map;
+}
+
+function recordActivePresence(sessionId) {
+  const sid = String(sessionId || "").trim().slice(0, 64);
+  const map = getPresenceMapFromCache();
+  if (sid) {
+    map[sid] = Date.now();
+  }
+  const keys = Object.keys(map);
+  if (keys.length > DAILY_USER_LIMIT) {
+    keys.sort((a, b) => map[a] - map[b]);
+    const excess = keys.length - DAILY_USER_LIMIT;
+    for (let i = 0; i < excess; i++) {
+      delete map[keys[i]];
+    }
+  }
+  try {
+    CacheService.getScriptCache().put(ACTIVE_PRESENCE_CACHE_KEY, JSON.stringify(map), 360);
+  } catch (e) {
+    // Ignorar error de cache
+  }
+  return Math.max(1, Object.keys(map).length);
+}
+
+function getActiveUsersServerCount() {
+  const count = Object.keys(getPresenceMapFromCache()).length;
+  return Math.max(1, count);
 }
 
 function getCurrentMonthKey() {
@@ -1232,8 +1280,9 @@ function doGet() {
   const rows = sheet.getDataRange().getValues();
   const affStats = getAffiliateStatsServer();
   const dailyStats = getDailyStatsServer();
+  const activeUsers = getActiveUsersServerCount();
   if (rows.length < 2) {
-    const emptyPayloadStr = JSON.stringify({ creators: [], affiliateStats: affStats, dailyStats: dailyStats });
+    const emptyPayloadStr = JSON.stringify({ creators: [], affiliateStats: affStats, dailyStats: dailyStats, activeUsers: activeUsers });
     try { CacheService.getScriptCache().put(PUBLIC_CACHE_KEY, emptyPayloadStr, PUBLIC_CACHE_TTL_SEC); } catch (e) {}
     return ContentService.createTextOutput(emptyPayloadStr).setMimeType(ContentService.MimeType.JSON);
   }
@@ -1288,7 +1337,8 @@ function doGet() {
   const fullPayloadStr = JSON.stringify({
     creators: creators,
     affiliateStats: affStats,
-    dailyStats: dailyStats
+    dailyStats: dailyStats,
+    activeUsers: activeUsers
   });
   try { CacheService.getScriptCache().put(PUBLIC_CACHE_KEY, fullPayloadStr, PUBLIC_CACHE_TTL_SEC); } catch (e) {}
   return ContentService.createTextOutput(fullPayloadStr).setMimeType(ContentService.MimeType.JSON);
@@ -1300,6 +1350,17 @@ function doPost(e) {
   try {
     const payload = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     const action = payload.action || "";
+
+    if (action === "presence_ping") {
+      const sid = String(payload.sid || payload.handle || "anon-" + Date.now()).trim();
+      const activeCount = recordActivePresence(sid);
+      return jsonResponse({
+        ok: true,
+        activeUsers: activeCount,
+        dailyStats: getDailyStatsServer()
+      });
+    }
+
     const sheet = getSheet();
 
     if (action === "verify_founder_sub") {

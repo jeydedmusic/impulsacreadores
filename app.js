@@ -67,6 +67,7 @@ const state = {
   isPayingOut: false,
   adminUsers: [],
   dailyStats: null,
+  activeUsersCount: 1,
   lastCleanupMonth: "",
   ytPlayer: null,
   ytApiPromise: null,
@@ -90,6 +91,8 @@ const els = {
   statLockedPointsUser: document.getElementById("statLockedPointsUser"),
   heroAvailBadge: document.getElementById("heroAvailBadge"),
   heroLockedBadge: document.getElementById("heroLockedBadge"),
+  activeUsersCount: document.getElementById("activeUsersCount"),
+  activeUsersDailyMeta: document.getElementById("activeUsersDailyMeta"),
   heroOwnProgressCount: document.getElementById("heroOwnProgressCount"),
   heroUnlockProgressFill: document.getElementById("heroUnlockProgressFill"),
   heroUnlockProgressNote: document.getElementById("heroUnlockProgressNote"),
@@ -959,6 +962,8 @@ async function fetchRemoteCreatorsWithCache(apiUrl, bypassCache = false) {
         const cached = JSON.parse(cachedRaw);
         if (Date.now() - cached.ts < API_CACHE_TTL_MS && Array.isArray(cached.creators)) {
           if (cached.affiliateStats) applyServerAffiliateStats(cached.affiliateStats);
+          if (cached.dailyStats) state.dailyStats = cached.dailyStats;
+          if (typeof cached.activeUsers === "number") state.activeUsersCount = Math.max(1, cached.activeUsers);
           return cached.creators;
         }
       }
@@ -970,11 +975,19 @@ async function fetchRemoteCreatorsWithCache(apiUrl, bypassCache = false) {
   const res = await fetch(apiUrl);
   const data = await res.json();
   if (data.affiliateStats) applyServerAffiliateStats(data.affiliateStats);
+  if (data.dailyStats) state.dailyStats = data.dailyStats;
+  if (typeof data.activeUsers === "number") state.activeUsersCount = Math.max(1, data.activeUsers);
   const list = Array.isArray(data.creators) ? data.creators : [];
   try {
     localStorage.setItem(
       API_CACHE_KEY,
-      JSON.stringify({ ts: Date.now(), creators: list, affiliateStats: data.affiliateStats || null })
+      JSON.stringify({
+        ts: Date.now(),
+        creators: list,
+        affiliateStats: data.affiliateStats || null,
+        dailyStats: data.dailyStats || null,
+        activeUsers: state.activeUsersCount,
+      })
     );
   } catch {
     // Ignorar
@@ -1186,6 +1199,7 @@ async function init() {
   if (savedHandle && state.creatorsApiUrl && state.apiAvailable) {
     await syncWalletFromServer(savedHandle, "");
   }
+  pingActivePresence();
   bindEvents();
   setInterval(() => {
     if (settleLocalExpiredOrders()) {
@@ -1195,6 +1209,10 @@ async function init() {
     }
     updateWeeklyCountdownUi();
   }, 30000);
+
+  setInterval(() => {
+    if (document.visibilityState === "visible") pingActivePresence();
+  }, 60000);
 
   // Actualización en tiempo real del panel de Socios (compras y comisiones de referidos al instante)
   setInterval(() => {
@@ -1211,9 +1229,12 @@ async function init() {
   }, 12000);
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && state.activeView === "partner" && isPartnerUser()) {
-      const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
-      if (h && state.creatorsApiUrl && state.apiAvailable) syncWalletFromServer(h, state.oauthToken || "");
+    if (document.visibilityState === "visible") {
+      pingActivePresence();
+      if (state.activeView === "partner" && isPartnerUser()) {
+        const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
+        if (h && state.creatorsApiUrl && state.apiAvailable) syncWalletFromServer(h, state.oauthToken || "");
+      }
     }
   });
 }
@@ -1384,6 +1405,7 @@ async function syncWalletFromServer(handle, accessToken) {
     }
     if (res.affiliateStats) applyServerAffiliateStats(res.affiliateStats);
     if (res.dailyStats) state.dailyStats = res.dailyStats;
+    if (typeof res.activeUsers === "number") state.activeUsersCount = Math.max(1, res.activeUsers);
     renderWalletAndStats();
     renderMyChannelPanel();
     updateRoleTabsUi();
@@ -1573,7 +1595,54 @@ function disconnectYouTubeAccount() {
   showToast("Sesión desconectada. Tus puntos quedaron guardados.");
 }
 
+function getPresenceSessionId() {
+  try {
+    let sid = sessionStorage.getItem("ic_presence_sid");
+    if (!sid) {
+      sid = `s-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      sessionStorage.setItem("ic_presence_sid", sid);
+    }
+    return sid;
+  } catch {
+    return `s-${Date.now()}`;
+  }
+}
+
+function renderActiveUsersCounter() {
+  const count = Math.max(1, Number(state.activeUsersCount || 1));
+  if (els.activeUsersCount) {
+    els.activeUsersCount.textContent = count.toLocaleString("es-ES");
+  }
+  if (els.activeUsersDailyMeta) {
+    if (state.dailyStats && typeof state.dailyStats.limit === "number") {
+      const dCount = Number(state.dailyStats.count || 0);
+      const dLimit = Number(state.dailyStats.limit || 1000);
+      els.activeUsersDailyMeta.textContent = `Hoy: ${dCount.toLocaleString("es-ES")} / ${dLimit.toLocaleString("es-ES")} creadores`;
+    } else {
+      els.activeUsersDailyMeta.textContent = "Conectados impulsando canales";
+    }
+  }
+}
+
+async function pingActivePresence() {
+  renderActiveUsersCounter();
+  if (!state.creatorsApiUrl || !state.apiAvailable) return;
+  const sid = getPresenceSessionId();
+  const handle = state.ytUser?.handle || loadUserHandle() || "";
+  const res = await syncApiAction({ action: "presence_ping", sid, handle });
+  if (res && res.ok) {
+    if (typeof res.activeUsers === "number") {
+      state.activeUsersCount = Math.max(1, res.activeUsers);
+    }
+    if (res.dailyStats) {
+      state.dailyStats = res.dailyStats;
+    }
+    renderActiveUsersCounter();
+  }
+}
+
 function renderWalletAndStats() {
+  renderActiveUsersCounter();
   const wallet = loadWallet();
   const totalSupportsDone = wallet.supportedIdsToday.length;
   const ownPts = Number(wallet.ownEarnedPoints || 0);
