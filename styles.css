@@ -329,16 +329,16 @@ code {
 
 .hero-right-stack {
   display: grid;
-  gap: 0.9rem;
+  gap: 1.15rem;
   align-content: start;
 }
 
 .active-users-card {
-  background: linear-gradient(145deg, rgba(225, 29, 72, 0.12), var(--surface) 60%);
-  border: 1px solid rgba(34, 197, 94, 0.35);
-  border-radius: 16px;
-  padding: 1.2rem 1.3rem;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+  background: linear-gradient(145deg, rgba(225, 29, 72, 0.14), var(--surface) 62%);
+  border: 1px solid rgba(34, 197, 94, 0.42);
+  border-radius: 18px;
+  padding: 1.5rem 1.5rem;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32);
 }
 
 .active-users-head {
@@ -346,14 +346,14 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
-  margin-bottom: 0.65rem;
+  margin-bottom: 0.85rem;
 }
 
 .active-users-label {
   display: inline-flex;
   align-items: center;
-  gap: 0.52rem;
-  font-size: 0.86rem;
+  gap: 0.55rem;
+  font-size: 0.96rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   color: var(--text);
@@ -397,21 +397,21 @@ code {
 }
 
 .active-users-number {
-  font-size: clamp(2.45rem, 4.2vw, 3.25rem);
-  line-height: 1;
+  font-size: clamp(3.15rem, 5vw, 4.1rem);
+  line-height: 0.95;
   font-weight: 900;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
 }
 
 .active-users-meta {
   display: grid;
-  gap: 0.18rem;
+  gap: 0.22rem;
 }
 
 .active-users-sub {
-  font-size: 0.94rem;
+  font-size: 1.02rem;
   font-weight: 700;
   color: #f1f5f9;
 }
@@ -699,33 +699,53 @@ code {
 }
 
 .founder-spotlight.is-compact {
-  border-color: rgba(255, 51, 85, 0.32);
-  border-radius: 14px;
+  margin-top: 0.4rem;
+  border-color: rgba(255, 51, 85, 0.28);
+  border-radius: 13px;
+  opacity: 0.96;
 }
 
 .founder-spotlight.is-compact .founder-ribbon {
-  padding: 0.44rem 0.85rem;
-  font-size: 0.7rem;
+  padding: 0.34rem 0.8rem;
+  font-size: 0.66rem;
 }
 
 .founder-spotlight.is-compact .founder-body {
-  padding: 0.78rem 0.92rem;
+  padding: 0.65rem 0.8rem;
   display: grid;
-  gap: 0.55rem;
+  gap: 0.45rem;
+}
+
+.compact-progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.compact-progress-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
 }
 
 .founder-spotlight.is-compact .badge {
-  font-size: 0.72rem;
-  padding: 0.2rem 0.52rem;
+  font-size: 0.69rem;
+  padding: 0.16rem 0.46rem;
 }
 
 .founder-spotlight.is-compact .progress-track {
-  height: 6px;
+  height: 5px;
 }
 
 .btn-compact-cta {
-  padding: 0.48rem 0.85rem;
-  font-size: 0.82rem;
+  padding: 0.36rem 0.72rem;
+  font-size: 0.75rem;
+  border-radius: 8px;
+  white-space: nowrap;
 }
 
 .founder-meta {

@@ -145,27 +145,26 @@
                 <span>TU PROGRESO ACTUAL</span>
               </div>
               <div class="founder-body">
-                <div class="unlock-points-row">
-                  <span class="badge badge-collab">Disponibles: <strong id="heroAvailBadge">0 pts</strong></span>
-                  <span class="badge badge-locked-pts">Bloqueados: <strong id="heroLockedBadge">0 pts</strong></span>
+                <div class="compact-progress-top">
+                  <div class="unlock-points-row" style="gap:0.35rem;">
+                    <span class="badge badge-collab">Disp: <strong id="heroAvailBadge">0 pts</strong></span>
+                    <span class="badge badge-locked-pts">Bloq: <strong id="heroLockedBadge">0 pts</strong></span>
+                  </div>
+                  <strong id="heroOwnProgressCount" style="font-size:0.76rem;">0 / 20 pts</strong>
                 </div>
 
-                <div>
-                  <div style="display:flex;justify-content:space-between;font-size:0.79rem;margin-bottom:0.28rem;">
-                    <strong>Meta inicial para publicar gratis</strong>
-                    <span id="heroOwnProgressCount">0 / 20 pts</span>
-                  </div>
-                  <div class="progress-track">
-                    <div id="heroUnlockProgressFill" class="progress-fill" style="width: 0%"></div>
-                  </div>
-                  <p id="heroUnlockProgressNote" class="muted" style="margin:0.35rem 0 0;font-size:0.76rem;line-height:1.35;">
-                    Apoya creadores en la vitrina para llegar a 20 pts propios y subir tu ficha.
+                <div class="progress-track">
+                  <div id="heroUnlockProgressFill" class="progress-fill" style="width: 0%"></div>
+                </div>
+
+                <div class="compact-progress-foot">
+                  <p id="heroUnlockProgressNote" class="muted" style="margin:0;font-size:0.73rem;line-height:1.3;">
+                    Meta para publicar gratis (20 pts propios)
                   </p>
+                  <a href="#directorio" class="btn btn-primary btn-compact-cta">
+                    Sumar Puntos ↓
+                  </a>
                 </div>
-
-                <a href="#directorio" class="btn btn-primary btn-compact-cta" style="width:100%;">
-                  Empezar a Sumar Puntos ↓
-                </a>
               </div>
             </aside>
           </div>
