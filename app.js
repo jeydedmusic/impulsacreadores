@@ -10,6 +10,7 @@ const PAYMENTS_LOCAL_KEY = "impulsacreadores_payments_v2";
 const AFFILIATES_LOCAL_KEY = "impulsacreadores_affiliates_v2";
 const AFFILIATE_CONFIG_KEY = "impulsacreadores_affiliate_cfg_v2";
 const REFERRALS_LOCAL_KEY = "impulsacreadores_referrals_v1";
+const AFFILIATE_PAYOUTS_LOCAL_KEY = "impulsacreadores_aff_payouts_v1";
 
 const API_CACHE_TTL_MS = 15 * 1000;
 const MAX_LOCAL_ENTRIES = 50;
@@ -61,6 +62,7 @@ const state = {
   visibleLimit: PAGE_SIZE,
   activeVideoCreator: null,
   activePaymentOrder: null,
+  activePayoutTarget: null,
   ytPlayer: null,
   ytApiPromise: null,
   watchTimerId: null,
@@ -202,6 +204,8 @@ const els = {
   affEditBep20: document.getElementById("affEditBep20"),
   btnAffRequestPayout: document.getElementById("btnAffRequestPayout"),
   affPayoutStatus: document.getElementById("affPayoutStatus"),
+  partnerPayoutBanner: document.getElementById("partnerPayoutBanner"),
+  partnerPayoutsBody: document.getElementById("partnerPayoutsBody"),
   partnerReferralsCountBadge: document.getElementById("partnerReferralsCountBadge"),
   partnerReferralsBody: document.getElementById("partnerReferralsBody"),
   partnerScriptsList: document.getElementById("partnerScriptsList"),
@@ -216,7 +220,15 @@ const els = {
   adminPartnerHandle: document.getElementById("adminPartnerHandle"),
   adminPartnerBep20: document.getElementById("adminPartnerBep20"),
   adminAffiliatesBody: document.getElementById("adminAffiliatesBody"),
+  adminPayoutsBody: document.getElementById("adminPayoutsBody"),
   adminPaymentsBody: document.getElementById("adminPaymentsBody"),
+  adminMarkPaidModal: document.getElementById("adminMarkPaidModal"),
+  adminPaidPartnerSummary: document.getElementById("adminPaidPartnerSummary"),
+  adminMarkPaidForm: document.getElementById("adminMarkPaidForm"),
+  adminPaidAmount: document.getElementById("adminPaidAmount"),
+  adminPaidTxHash: document.getElementById("adminPaidTxHash"),
+  adminPaidNote: document.getElementById("adminPaidNote"),
+  adminMarkPaidFeedback: document.getElementById("adminMarkPaidFeedback"),
   partnerApplyModal: document.getElementById("partnerApplyModal"),
   partnerApplySlotText: document.getElementById("partnerApplySlotText"),
   partnerFullNotice: document.getElementById("partnerFullNotice"),
@@ -1306,6 +1318,11 @@ async function syncWalletFromServer(handle, accessToken) {
       const cleanH = normalizeHandle(handle);
       const others = loadReferralsLocal().filter((r) => normalizeHandle(r.inviter) !== cleanH);
       saveReferralsLocal([...res.partnerReferrals, ...others]);
+    }
+    if (Array.isArray(res.partnerPayouts)) {
+      const cleanH = normalizeHandle(handle);
+      const othersPo = loadAffiliatePayoutsLocal().filter((p) => normalizeHandle(p.handle) !== cleanH);
+      saveAffiliatePayoutsLocal([...res.partnerPayouts, ...othersPo]);
     }
     if (res.affiliateStats) applyServerAffiliateStats(res.affiliateStats);
     renderWalletAndStats();
@@ -2827,6 +2844,23 @@ function saveAffiliatesLocal(list) {
   }
 }
 
+function loadAffiliatePayoutsLocal() {
+  try {
+    const raw = localStorage.getItem(AFFILIATE_PAYOUTS_LOCAL_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveAffiliatePayoutsLocal(list) {
+  try {
+    localStorage.setItem(AFFILIATE_PAYOUTS_LOCAL_KEY, JSON.stringify(list.slice(0, 200)));
+  } catch {
+    // Ignorar
+  }
+}
+
 function pruneInactiveAffiliates(list) {
   const daysMs = Number(state.affiliateConfig?.inactivityDays || 30) * 24 * 60 * 60 * 1000;
   const now = Date.now();
@@ -2965,6 +2999,92 @@ function renderPartnerSection() {
   if (els.affMetricVol) els.affMetricVol.textContent = `$${Number(myPartner.volumeUsdt || 0).toFixed(2)} USDT`;
   if (els.affMetricBal) els.affMetricBal.textContent = `$${Number(myPartner.balanceUsdt || 0).toFixed(2)} USDT`;
   if (els.affEditBep20 && !els.affEditBep20.value) els.affEditBep20.value = myPartner.bep20Wallet || "";
+
+  const myPayouts = loadAffiliatePayoutsLocal().filter(
+    (p) => normalizeHandle(p.handle) === normalizeHandle(myPartner.handle)
+  );
+  if (myPayouts.length === 0 && (myPartner.payoutRequestedAt || myPartner.lastPayoutStatus)) {
+    myPayouts.push({
+      payoutId: "SYNC-LATEST",
+      handle: myPartner.handle,
+      name: myPartner.name,
+      bep20Wallet: myPartner.bep20Wallet || "",
+      amountUsdt: Number(myPartner.lastPayoutAmount || myPartner.balanceUsdt || myPartner.paidTotalUsdt || 0),
+      status: myPartner.payoutRequestedAt ? "processing" : (myPartner.lastPayoutStatus || "paid"),
+      requestedAt: myPartner.payoutRequestedAt || myPartner.lastPaidAt || "",
+      paidAt: myPartner.lastPaidAt || "",
+      txHash: myPartner.lastPayoutTxHash || "",
+      note: myPartner.lastPayoutNote || "",
+    });
+  }
+  myPayouts.sort((a, b) =>
+    String(b.paidAt || b.requestedAt || "").localeCompare(String(a.paidAt || a.requestedAt || ""))
+  );
+
+  const activeProcessing = myPayouts.find((p) => p.status === "processing") || (myPartner.payoutRequestedAt ? myPayouts[0] : null);
+  const latestPaid = myPayouts.find((p) => p.status === "paid");
+
+  if (els.btnAffRequestPayout) {
+    els.btnAffRequestPayout.disabled = Boolean(activeProcessing);
+    els.btnAffRequestPayout.textContent = activeProcessing
+      ? "⏳ Retiro en proceso (mín. 24h)"
+      : "Solicitar Retiro Manual (Mín. 20 USDT)";
+  }
+
+  if (els.partnerPayoutBanner) {
+    if (activeProcessing) {
+      els.partnerPayoutBanner.className = "payout-status-banner is-processing";
+      els.partnerPayoutBanner.classList.remove("hidden");
+      const reqAmt = Number(activeProcessing.amountUsdt || myPartner.balanceUsdt || 0);
+      els.partnerPayoutBanner.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <strong>Estado de tu último retiro: $${reqAmt.toFixed(2)} USDT</strong>
+          <span class="badge badge-processing">⏳ Procesando</span>
+        </div>
+        <div>Tu solicitud fue enviada al administrador. Tu pago llegará a tu billetera BEP-20 en un <strong>plazo mínimo de 24 horas</strong>.</div>
+      `;
+    } else if (latestPaid) {
+      els.partnerPayoutBanner.className = "payout-status-banner is-paid";
+      els.partnerPayoutBanner.classList.remove("hidden");
+      const paidAmt = Number(latestPaid.amountUsdt || myPartner.lastPayoutAmount || myPartner.paidTotalUsdt || 0);
+      const paidDate = latestPaid.paidAt ? latestPaid.paidAt.slice(0, 16).replace("T", " ") : "Reciente";
+      els.partnerPayoutBanner.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <strong>✓ Pago recibido: $${paidAmt.toFixed(2)} USDT</strong>
+          <span class="badge badge-paid">✓ Pagado</span>
+        </div>
+        <div>¡Ya te llegó tu pago! Registrado por el administrador (${escapeHtml(paidDate)}).</div>
+        ${latestPaid.txHash ? `<div><strong>Comprobante / TxID:</strong> <code>${escapeHtml(latestPaid.txHash)}</code></div>` : ""}
+        ${latestPaid.note ? `<div class="muted" style="color:#d1fae5;">Nota: ${escapeHtml(latestPaid.note)}</div>` : ""}
+      `;
+    } else {
+      els.partnerPayoutBanner.classList.add("hidden");
+    }
+  }
+
+  if (els.partnerPayoutsBody) {
+    els.partnerPayoutsBody.innerHTML =
+      myPayouts.length === 0
+        ? '<tr><td colspan="4" class="muted">Aún no has solicitado retiros. Al llegar a 20 USDT podrás solicitarlo arriba.</td></tr>'
+        : "";
+    myPayouts.forEach((po) => {
+      const tr = document.createElement("tr");
+      const isPaid = po.status === "paid";
+      const dateStr = String(po.paidAt || po.requestedAt || "").slice(0, 16).replace("T", " ") || "—";
+      const proofHtml = isPaid
+        ? `${po.txHash ? `<code>${escapeHtml(po.txHash)}</code>` : "<span class='muted'>Pago registrado</span>"}${
+            po.note ? `<br><small class="muted">${escapeHtml(po.note)}</small>` : ""
+          }`
+        : `<small>${escapeHtml(po.bep20Wallet || "—")}</small><br><small class="muted">Entrega en mínimo 24h</small>`;
+      tr.innerHTML = `
+        <td><small>${escapeHtml(dateStr)}</small></td>
+        <td><strong>$${Number(po.amountUsdt || 0).toFixed(2)} USDT</strong></td>
+        <td>${proofHtml}</td>
+        <td><span class="badge ${isPaid ? "badge-paid" : "badge-processing"}">${isPaid ? "✓ Pagado" : "⏳ Procesando"}</span></td>
+      `;
+      els.partnerPayoutsBody.appendChild(tr);
+    });
+  }
 
   const sortedRefs = [...allRefs].sort((a, b) => {
     const spentDiff = Number(b.spentUsdt || 0) - Number(a.spentUsdt || 0);
@@ -3161,32 +3281,79 @@ async function handleRequestAffiliatePayout() {
   const minUsdt = Number(state.affiliateConfig?.minWithdrawUsdt || 20);
   if (!myPartner) return;
 
-  if (Number(myPartner.balanceUsdt || 0) < minUsdt) {
+  if (myPartner.payoutRequestedAt || myPartner.lastPayoutStatus === "processing") {
     showBoxStatus(
       els.affPayoutStatus,
-      `Tu ganancia acumulada es $${Number(myPartner.balanceUsdt || 0).toFixed(2)} USDT. Mínimo de retiro semanal: ${minUsdt} USDT.`,
+      "⏳ Ya tienes un retiro en estado Procesando. Tu pago llegará en un plazo mínimo de 24 horas."
+    );
+    return;
+  }
+
+  const amountUsdt = Number(myPartner.balanceUsdt || 0);
+  if (amountUsdt < minUsdt) {
+    showBoxStatus(
+      els.affPayoutStatus,
+      `Tu ganancia acumulada es $${amountUsdt.toFixed(2)} USDT. Mínimo de retiro semanal: ${minUsdt} USDT.`,
       true
     );
     return;
   }
-  if (!myPartner.bep20Wallet) {
-    showBoxStatus(els.affPayoutStatus, "Guarda primero tu billetera BEP-20 arriba.", true);
+  if (!myPartner.bep20Wallet || !/^0x[a-fA-F0-9]{40}$/.test(myPartner.bep20Wallet)) {
+    showBoxStatus(els.affPayoutStatus, "Guarda primero tu billetera BEP-20 válida arriba.", true);
     return;
   }
 
+  let serverRes = null;
   if (state.creatorsApiUrl && state.apiAvailable) {
-    await syncApiAction({ action: "request_affiliate_payout", handle: myPartner.handle });
+    serverRes = await syncApiAction({ action: "request_affiliate_payout", handle: myPartner.handle });
+    if (serverRes && !serverRes.ok) {
+      showBoxStatus(els.affPayoutStatus, serverRes.error || "No se pudo registrar la solicitud.", true);
+      return;
+    }
   }
+
+  const nowIso = new Date().toISOString();
   const list = loadAffiliatesLocal();
   const idx = list.findIndex((a) => normalizeHandle(a.handle) === normalizeHandle(myPartner.handle));
   if (idx !== -1) {
-    list[idx].payoutRequestedAt = new Date().toISOString();
+    if (serverRes?.partnerRecord) {
+      list[idx] = serverRes.partnerRecord;
+    } else {
+      list[idx].payoutRequestedAt = nowIso;
+      list[idx].lastPayoutStatus = "processing";
+      list[idx].lastPayoutAmount = amountUsdt;
+    }
     saveAffiliatesLocal(list);
   }
+
+  if (Array.isArray(serverRes?.partnerPayouts)) {
+    const cleanH = normalizeHandle(myPartner.handle);
+    const othersPo = loadAffiliatePayoutsLocal().filter((p) => normalizeHandle(p.handle) !== cleanH);
+    saveAffiliatePayoutsLocal([...serverRes.partnerPayouts, ...othersPo]);
+  } else {
+    const poList = loadAffiliatePayoutsLocal();
+    poList.unshift(
+      serverRes?.payoutRecord || {
+        payoutId: `PAYOUT-${Date.now()}`,
+        handle: myPartner.handle,
+        name: myPartner.name,
+        bep20Wallet: myPartner.bep20Wallet,
+        amountUsdt,
+        status: "processing",
+        requestedAt: nowIso,
+        paidAt: "",
+        txHash: "",
+        note: "Solicitud en revisión · Entrega en mínimo 24 horas",
+      }
+    );
+    saveAffiliatePayoutsLocal(poList);
+  }
+
   showBoxStatus(
     els.affPayoutStatus,
-    `✓ Solicitud de retiro manual por $${Number(myPartner.balanceUsdt || 0).toFixed(2)} USDT enviada al administrador.`
+    `⏳ Solicitud de retiro por $${amountUsdt.toFixed(2)} USDT registrada (Estado: Procesando). Llegará en un plazo mínimo de 24 horas.`
   );
+  renderPartnerSection();
   renderAdminSection();
 }
 
@@ -3204,13 +3371,16 @@ function renderAdminSection() {
   if (els.adminCapLabel) els.adminCapLabel.textContent = `${activeCount} / ${cap} cupos activos`;
   if (els.adminCapInput) els.adminCapInput.value = String(cap);
 
-  const payoutReqs = affiliates.filter((a) => a.payoutRequestedAt && Number(a.balanceUsdt || 0) > 0);
+  const payoutRequests = loadAffiliatePayoutsLocal();
+  const processingReqs = payoutRequests.filter((p) => p.status === "processing");
+  const payoutReqs = affiliates.filter((a) => (a.payoutRequestedAt || a.lastPayoutStatus === "processing") && Number(a.balanceUsdt || a.lastPayoutAmount || 0) > 0);
+  const alertItems = processingReqs.length > 0 ? processingReqs : payoutReqs;
   if (els.adminPayoutAlert) {
-    if (payoutReqs.length > 0) {
+    if (alertItems.length > 0) {
       els.adminPayoutAlert.classList.remove("hidden");
-      els.adminPayoutAlert.textContent = `🔔 Atención Administrador: ${payoutReqs.length} socio(s) cumplió la meta y solicitó retiro manual: ${payoutReqs
-        .map((p) => `${p.handle} ($${Number(p.balanceUsdt).toFixed(2)} USDT)`)
-        .join(", ")}.`;
+      els.adminPayoutAlert.textContent = `🔔 Atención Administrador: ${alertItems.length} socio(s) solicitó retiro manual (Procesando): ${alertItems
+        .map((p) => `${p.handle} ($${Number(p.amountUsdt || p.lastPayoutAmount || p.balanceUsdt || 0).toFixed(2)} USDT)`)
+        .join(", ")}. Realiza el pago y registra el comprobante abajo.`;
     } else {
       els.adminPayoutAlert.classList.add("hidden");
     }
@@ -3232,7 +3402,7 @@ function renderAdminSection() {
       const statusLabel = statusMap[aff.status] || aff.status;
       const inProc = Number(aff.inProcessCount || 0);
       const comp = Number(aff.completedCount || 0);
-      const hasPayoutReq = Boolean(aff.payoutRequestedAt && Number(aff.balanceUsdt || 0) > 0);
+      const hasPayoutReq = Boolean(aff.payoutRequestedAt || aff.lastPayoutStatus === "processing");
 
       tr.innerHTML = `
         <td><strong>${escapeHtml(aff.name)}</strong><br><span class="muted">${escapeHtml(aff.handle)}</span></td>
@@ -3241,8 +3411,8 @@ function renderAdminSection() {
         <td>${Number(aff.pointsGenerated || 0)} pts</td>
         <td>$${Number(aff.volumeUsdt || 0).toFixed(2)}</td>
         <td><strong>$${Number(aff.balanceUsdt || 0).toFixed(2)}</strong>${
-          hasPayoutReq ? "<br><small style='color:var(--gold);'>Solicitó retiro</small>" : ""
-        }${Number(aff.paidTotalUsdt || 0) > 0 ? `<br><small class="muted">Pagado: $${Number(aff.paidTotalUsdt).toFixed(2)}</small>` : ""}</td>
+          hasPayoutReq ? '<br><span class="badge badge-processing" style="margin-top:0.2rem;">⏳ Procesando</span>' : ""
+        }${Number(aff.paidTotalUsdt || 0) > 0 ? `<br><span class="badge badge-paid" style="margin-top:0.2rem;">✓ Pagado: $${Number(aff.paidTotalUsdt).toFixed(2)}</span>` : ""}</td>
         <td><small>${escapeHtml(aff.bep20Wallet || "—")}</small></td>
         <td>
           <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
@@ -3252,8 +3422,8 @@ function renderAdminSection() {
                 : '<button type="button" class="btn btn-primary btn-admin-approve" style="padding:0.3rem 0.55rem;font-size:0.74rem;">Aprobar / Activar</button>'
             }
             ${
-              Number(aff.balanceUsdt || 0) > 0
-                ? '<button type="button" class="btn btn-pay-pack btn-admin-paid" style="width:auto;padding:0.3rem 0.55rem;font-size:0.74rem;">Pagado manualmente</button>'
+              hasPayoutReq || Number(aff.balanceUsdt || 0) > 0
+                ? '<button type="button" class="btn btn-confirm-paid btn-admin-paid" style="padding:0.3rem 0.55rem;font-size:0.74rem;">Registrar Pago Manual</button>'
                 : ""
             }
             <button type="button" class="link-btn link-btn-danger btn-admin-delete" style="font-size:0.74rem;">✕ Eliminar</button>
@@ -3266,11 +3436,49 @@ function renderAdminSection() {
       const revokeBtn = tr.querySelector(".btn-admin-revoke");
       if (revokeBtn) revokeBtn.addEventListener("click", () => handleAdminSetAffiliateStatus(aff, "suspended"));
       const paidBtn = tr.querySelector(".btn-admin-paid");
-      if (paidBtn) paidBtn.addEventListener("click", () => handleAdminMarkPaid(aff));
+      if (paidBtn) paidBtn.addEventListener("click", () => openAdminMarkPaidModal(aff));
       const delBtn = tr.querySelector(".btn-admin-delete");
       if (delBtn) delBtn.addEventListener("click", () => handleAdminDeleteAffiliate(aff));
 
       els.adminAffiliatesBody.appendChild(tr);
+    });
+  }
+
+  if (els.adminPayoutsBody) {
+    els.adminPayoutsBody.innerHTML =
+      payoutRequests.length === 0
+        ? '<tr><td colspan="7" class="muted">Sin solicitudes de retiro de socios todavía.</td></tr>'
+        : "";
+    payoutRequests.slice(0, 30).forEach((po) => {
+      const tr = document.createElement("tr");
+      const isPaid = po.status === "paid";
+      const dateStr = String(po.paidAt || po.requestedAt || "").slice(0, 16).replace("T", " ") || "—";
+      tr.innerHTML = `
+        <td><small>${escapeHtml(dateStr)}</small></td>
+        <td><strong>${escapeHtml(po.name || po.handle)}</strong><br><span class="muted">${escapeHtml(po.handle)}</span></td>
+        <td><strong>$${Number(po.amountUsdt || 0).toFixed(2)} USDT</strong></td>
+        <td><small>${escapeHtml(po.bep20Wallet || "—")}</small></td>
+        <td>${po.txHash ? `<code>${escapeHtml(po.txHash)}</code><br>` : ""}<small class="muted">${escapeHtml(po.note || "—")}</small></td>
+        <td><span class="badge ${isPaid ? "badge-paid" : "badge-processing"}">${isPaid ? "✓ Pagado" : "⏳ Procesando"}</span></td>
+        <td>${
+          isPaid
+            ? '<span class="muted" style="font-size:0.78rem;">Completado</span>'
+            : '<button type="button" class="btn btn-confirm-paid btn-admin-load-payout" style="padding:0.3rem 0.55rem;font-size:0.74rem;">Cargar Pago</button>'
+        }</td>
+      `;
+      const loadBtn = tr.querySelector(".btn-admin-load-payout");
+      if (loadBtn) {
+        loadBtn.addEventListener("click", () => {
+          const matchedAff = affiliates.find((a) => normalizeHandle(a.handle) === normalizeHandle(po.handle)) || {
+            handle: po.handle,
+            name: po.name || po.handle,
+            bep20Wallet: po.bep20Wallet,
+            balanceUsdt: po.amountUsdt,
+          };
+          openAdminMarkPaidModal(matchedAff, po);
+        });
+      }
+      els.adminPayoutsBody.appendChild(tr);
     });
   }
 
@@ -3419,32 +3627,129 @@ async function handleAdminDeleteAffiliate(aff) {
   }
 }
 
-async function handleAdminMarkPaid(aff) {
-  if (!isAdminUser()) return;
-  const amount = Number(aff.balanceUsdt || 0);
-  if (amount <= 0) return;
+function openAdminMarkPaidModal(aff, payoutRow = null) {
+  if (!isAdminUser() || !els.adminMarkPaidModal) return;
+  const amount = Number(payoutRow?.amountUsdt || aff.lastPayoutAmount || aff.balanceUsdt || 0);
+  state.activePayoutTarget = {
+    handle: aff.handle,
+    name: aff.name || aff.handle,
+    bep20Wallet: payoutRow?.bep20Wallet || aff.bep20Wallet || "",
+    payoutId: payoutRow?.payoutId || "",
+    amountUsdt: amount,
+  };
 
+  if (els.adminPaidPartnerSummary) {
+    els.adminPaidPartnerSummary.innerHTML = `
+      <div><strong>Socio:</strong> ${escapeHtml(state.activePayoutTarget.name)} (${escapeHtml(state.activePayoutTarget.handle)})</div>
+      <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <code class="wallet-code" style="flex:1;">${escapeHtml(state.activePayoutTarget.bep20Wallet || "Sin billetera")}</code>
+        <button id="btnCopyAdminPaidWallet" type="button" class="btn btn-secondary">Copiar Billetera</button>
+      </div>
+    `;
+    const copyBtn = els.adminPaidPartnerSummary.querySelector("#btnCopyAdminPaidWallet");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(state.activePayoutTarget?.bep20Wallet || "");
+          showToast("✓ Billetera BEP-20 del socio copiada.");
+        } catch {
+          showToast(state.activePayoutTarget?.bep20Wallet || "");
+        }
+      });
+    }
+  }
+  if (els.adminPaidAmount) els.adminPaidAmount.value = amount > 0 ? amount.toFixed(2) : "20.00";
+  if (els.adminPaidTxHash) els.adminPaidTxHash.value = "";
+  if (els.adminPaidNote) els.adminPaidNote.value = "Pago manual enviado vía USDT BEP-20";
+  if (els.adminMarkPaidFeedback) els.adminMarkPaidFeedback.classList.add("hidden");
+  els.adminMarkPaidModal.classList.remove("hidden");
+}
+
+async function handleAdminMarkPaidSubmit(e) {
+  e.preventDefault();
+  if (!isAdminUser() || !state.activePayoutTarget) return;
+  const target = state.activePayoutTarget;
+  const amount = Number(els.adminPaidAmount?.value || target.amountUsdt || 0);
+  const txHash = String(els.adminPaidTxHash?.value || "").trim();
+  const note = String(els.adminPaidNote?.value || "Pago manual USDT BEP-20 enviado").trim();
+
+  if (amount <= 0 || !txHash) {
+    showBoxStatus(els.adminMarkPaidFeedback, "Ingresa el monto enviado y el hash o ID de comprobante.", true);
+    return;
+  }
+
+  let serverRes = null;
   if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
-    await syncApiAction({
+    serverRes = await syncApiAction({
       action: "admin_mark_affiliate_paid",
-      handle: aff.handle,
+      handle: target.handle,
+      payoutId: target.payoutId,
       amountUsdt: amount,
+      txHash,
+      note,
       accessToken: state.oauthToken,
     });
+    if (serverRes && !serverRes.ok) {
+      showBoxStatus(els.adminMarkPaidFeedback, serverRes.error || "No se pudo registrar el pago.", true);
+      return;
+    }
   }
 
+  const nowIso = new Date().toISOString();
   const list = loadAffiliatesLocal();
-  const idx = list.findIndex((a) => normalizeHandle(a.handle) === normalizeHandle(aff.handle));
+  const idx = list.findIndex((a) => normalizeHandle(a.handle) === normalizeHandle(target.handle));
   if (idx !== -1) {
-    list[idx].paidTotalUsdt = Number(list[idx].paidTotalUsdt || 0) + amount;
-    list[idx].balanceUsdt = 0;
-    list[idx].payoutRequestedAt = "";
-    list[idx].lastPaidAt = new Date().toISOString();
+    if (serverRes?.partnerRecord) {
+      list[idx] = serverRes.partnerRecord;
+    } else {
+      list[idx].paidTotalUsdt = Number(list[idx].paidTotalUsdt || 0) + amount;
+      list[idx].balanceUsdt = Math.max(0, Number(list[idx].balanceUsdt || 0) - amount);
+      list[idx].payoutRequestedAt = "";
+      list[idx].lastPaidAt = nowIso;
+      list[idx].lastPayoutStatus = "paid";
+      list[idx].lastPayoutAmount = amount;
+      list[idx].lastPayoutTxHash = txHash;
+      list[idx].lastPayoutNote = note;
+    }
     saveAffiliatesLocal(list);
   }
+
+  if (Array.isArray(serverRes?.payoutRequests)) {
+    saveAffiliatePayoutsLocal(serverRes.payoutRequests);
+  } else {
+    const poList = loadAffiliatePayoutsLocal();
+    const pIdx = poList.findIndex(
+      (p) =>
+        (target.payoutId && p.payoutId === target.payoutId) ||
+        (normalizeHandle(p.handle) === normalizeHandle(target.handle) && p.status === "processing")
+    );
+    if (pIdx !== -1) {
+      poList[pIdx].amountUsdt = amount;
+      poList[pIdx].status = "paid";
+      poList[pIdx].paidAt = nowIso;
+      poList[pIdx].txHash = txHash;
+      poList[pIdx].note = note;
+    } else {
+      poList.unshift({
+        payoutId: target.payoutId || `PAYOUT-${Date.now()}`,
+        handle: target.handle,
+        name: target.name,
+        bep20Wallet: target.bep20Wallet,
+        amountUsdt: amount,
+        status: "paid",
+        requestedAt: nowIso,
+        paidAt: nowIso,
+        txHash,
+        note,
+      });
+    }
+    saveAffiliatePayoutsLocal(poList);
+  }
+
+  if (els.adminMarkPaidModal) els.adminMarkPaidModal.classList.add("hidden");
   renderPartnerSection();
   renderAdminSection();
-  showToast(`✓ Registrado como "Pagado manualmente" ($${amount.toFixed(2)} USDT a ${aff.handle}).`);
+  showToast(`✓ Pago de $${amount.toFixed(2)} USDT marcado como Pagado para ${target.handle}.`);
 }
 
 async function refreshAdminFromServer(opts = {}) {
@@ -3459,6 +3764,7 @@ async function refreshAdminFromServer(opts = {}) {
   if (res && res.ok) {
     if (Array.isArray(res.affiliates)) saveAffiliatesLocal(res.affiliates);
     if (Array.isArray(res.payments)) saveLocalPayments(res.payments);
+    if (Array.isArray(res.payoutRequests)) saveAffiliatePayoutsLocal(res.payoutRequests);
     if (typeof res.affiliateCap === "number") {
       const activeCount = Array.isArray(res.affiliates)
         ? res.affiliates.filter((a) => a.status === "active").length
@@ -3893,6 +4199,7 @@ function bindEvents() {
   if (els.btnAdminSaveCap) els.btnAdminSaveCap.addEventListener("click", handleAdminSaveCap);
   if (els.btnAdminRefresh) els.btnAdminRefresh.addEventListener("click", refreshAdminFromServer);
   if (els.adminAddPartnerForm) els.adminAddPartnerForm.addEventListener("submit", handleAdminAddPartner);
+  if (els.adminMarkPaidForm) els.adminMarkPaidForm.addEventListener("submit", handleAdminMarkPaidSubmit);
 }
 
 init();

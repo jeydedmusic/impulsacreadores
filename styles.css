@@ -2065,6 +2065,18 @@ code {
   border: 1px solid rgba(234, 179, 8, 0.35);
 }
 
+.badge-processing {
+  background: rgba(234, 179, 8, 0.16);
+  color: #fde047;
+  border: 1px solid rgba(234, 179, 8, 0.45);
+}
+
+.badge-paid {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.55);
+}
+
 .badge-queue-pos {
   background: var(--surface-elevated);
   color: var(--text);
@@ -2407,6 +2419,38 @@ code {
   color: #fef08a;
   font-size: 0.88rem;
   font-weight: 700;
+}
+
+.payout-status-banner {
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.86rem;
+}
+
+.payout-status-banner.is-processing {
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  color: #fef08a;
+}
+
+.payout-status-banner.is-paid {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: #d1fae5;
+}
+
+.btn-confirm-paid {
+  background: #10b981;
+  color: #052e16;
+  border: 1px solid rgba(167, 243, 208, 0.45);
+  font-weight: 700;
+}
+
+.btn-confirm-paid:hover {
+  background: #059669;
+  color: #fff;
 }
 
 .btn-partner-cta {
