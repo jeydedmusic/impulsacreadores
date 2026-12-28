@@ -100,7 +100,6 @@ const els = {
   ytUserHandleLabel: document.getElementById("ytUserHandleLabel"),
   btnSwitchYouTubeAccount: document.getElementById("btnSwitchYouTubeAccount"),
   btnYouTubeLogout: document.getElementById("btnYouTubeLogout"),
-  footerFounderLink: document.getElementById("footerFounderLink"),
   tabViewUser: document.getElementById("tabViewUser"),
   tabViewPartner: document.getElementById("tabViewPartner"),
   tabViewAdmin: document.getElementById("tabViewAdmin"),
@@ -1142,7 +1141,6 @@ async function init() {
     state.creators = loadLocalCreators().map((c) => ({ ...c, isLocalPreview: true }));
   }
 
-  renderFooter();
   settleLocalExpiredOrders();
   renderWalletAndStats();
   renderCategories();
@@ -1187,12 +1185,6 @@ async function init() {
       if (h && state.creatorsApiUrl && state.apiAvailable) syncWalletFromServer(h, state.oauthToken || "");
     }
   });
-}
-
-function renderFooter() {
-  if (!state.founder || !els.footerFounderLink) return;
-  els.footerFounderLink.href = safeHttpUrl(state.founder.channelUrl);
-  els.footerFounderLink.textContent = state.founder.name || "JeydedMusic";
 }
 
 function getUserActiveCards(handle) {
