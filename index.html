@@ -636,6 +636,9 @@
                   <button id="btnAffRequestPayout" type="button" class="btn btn-primary" style="width:auto;">
                     Solicitar Pago (Mín. 20 USDT)
                   </button>
+                  <button id="btnPartnerResign" type="button" class="link-btn link-btn-danger" style="margin-left:auto;">
+                    Darme de baja como Socio
+                  </button>
                 </div>
               </form>
               <div id="affPayoutStatus" class="api-verify-status hidden" aria-live="polite"></div>
@@ -760,6 +763,15 @@
                 <button id="btnAdminRefresh" type="button" class="btn btn-secondary">Sincronizar</button>
               </div>
             </div>
+            <div class="admin-controls-row" style="justify-content:space-between;margin-top:0.85rem;padding-top:0.75rem;border-top:1px solid var(--border);">
+              <div style="display:flex;gap:1rem;flex-wrap:wrap;font-size:0.84rem;">
+                <span><strong>Límite diario:</strong> <span id="adminDailyLimitLabel" class="muted">0 / 1.000 usuarios hoy</span></span>
+                <span><strong>Limpieza mensual:</strong> <span id="adminCleanupLabel" class="muted">Automática cada mes (preserva usuarios y socios activos)</span></span>
+              </div>
+              <button id="btnAdminMonthlyCleanup" type="button" class="btn btn-secondary" style="padding:0.38rem 0.75rem;font-size:0.78rem;">
+                🧹 Limpiar Mes Anterior
+              </button>
+            </div>
 
             <form id="adminAddPartnerForm" class="join-form" style="border-top:1px solid var(--border);padding-top:0.85rem;">
               <strong>Aprobar o Agregar Socio Directamente</strong>
@@ -860,6 +872,28 @@
                   </tr>
                 </thead>
                 <tbody id="adminPaymentsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="admin-card" style="margin-top:1.25rem;">
+            <div class="admin-controls-row" style="justify-content:space-between;margin-bottom:0.5rem;">
+              <h3 style="margin:0;font-size:1rem;">Usuarios Guardados y Puntos (Permanentes)</h3>
+              <span class="muted" style="font-size:0.8rem;">Se conservan aunque haya limpieza mensual, salvo que los elimines aquí.</span>
+            </div>
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Usuario / Canal</th>
+                    <th>Puntos Disp.</th>
+                    <th>Propios / Bloq.</th>
+                    <th>Referido por</th>
+                    <th>Estado / Plan</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="adminUsersBody"></tbody>
               </table>
             </div>
           </div>

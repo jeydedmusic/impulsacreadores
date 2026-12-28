@@ -25,6 +25,9 @@ const BSC_RPC_URLS = [
 ];
 const HIGH_TRAFFIC_THRESHOLD = 10; // Activa límite de 30 min solo cuando hay >10 fichas regulares
 const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
+const DAILY_USER_LIMIT = 1000; // Límite diario para mantener ligera y sin sobrecarga la plataforma
+const PUBLIC_CACHE_KEY = "IMPULSA_PUBLIC_FEED_V1";
+const PUBLIC_CACHE_TTL_SEC = 25;
 
 const PACKAGES_MAP = {
   "pack-20": { usdt: 20, minNet: 19.95, points: 500, vip: false },
@@ -80,7 +83,8 @@ const WALLET_HEADERS = [
   "OwnEarnedPoints",
   "LockedPoints",
   "ReferredBy",
-  "BonusUnlocked"
+  "BonusUnlocked",
+  "HasPaidPackage"
 ];
 
 const PAYMENT_HEADERS = [
@@ -166,7 +170,185 @@ function setupSheets() {
   getAffiliatesSheet();
   getReferralsSheet();
   getPayoutsSheet();
+  invalidatePublicCache();
   return "Hojas y columnas de ImpulsaCreadores listas.";
+}
+
+function invalidatePublicCache() {
+  try {
+    CacheService.getScriptCache().remove(PUBLIC_CACHE_KEY);
+  } catch (e) {
+    // Ignorar error de cache
+  }
+}
+
+function getCurrentMonthKey() {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function getCurrentDayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getDailyStatsServer() {
+  const dayKey = getCurrentDayKey();
+  const propKey = "DAILY_USERS_" + dayKey;
+  let arr = [];
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty(propKey);
+    arr = raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    arr = [];
+  }
+  return {
+    day: dayKey,
+    count: arr.length,
+    limit: DAILY_USER_LIMIT,
+    remaining: Math.max(0, DAILY_USER_LIMIT - arr.length)
+  };
+}
+
+function checkAndRecordDailyUser(handle) {
+  const clean = normalizeHandle(handle || "");
+  if (!clean || clean === normalizeHandle(FOUNDER_HANDLE)) {
+    return { allowed: true, stats: getDailyStatsServer() };
+  }
+  // Usuarios ya registrados con billetera guardada siempre pueden entrar
+  if (findWalletRow("@" + clean, "")) {
+    return { allowed: true, stats: getDailyStatsServer() };
+  }
+
+  const dayKey = getCurrentDayKey();
+  const propKey = "DAILY_USERS_" + dayKey;
+  const props = PropertiesService.getScriptProperties();
+
+  // Limpia claves de días anteriores automáticamente para no acumular propiedades
+  try {
+    const allProps = props.getProperties();
+    for (const k in allProps) {
+      if (k.indexOf("DAILY_USERS_") === 0 && k !== propKey) {
+        props.deleteProperty(k);
+      }
+    }
+  } catch (e) {
+    // Ignorar
+  }
+
+  let list = [];
+  try {
+    const raw = props.getProperty(propKey);
+    list = raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    list = [];
+  }
+
+  if (list.indexOf(clean) !== -1) {
+    return { allowed: true, stats: { day: dayKey, count: list.length, limit: DAILY_USER_LIMIT, remaining: Math.max(0, DAILY_USER_LIMIT - list.length) } };
+  }
+  if (list.length >= DAILY_USER_LIMIT) {
+    return {
+      allowed: false,
+      stats: { day: dayKey, count: list.length, limit: DAILY_USER_LIMIT, remaining: 0 }
+    };
+  }
+  list.push(clean);
+  try {
+    props.setProperty(propKey, JSON.stringify(list));
+  } catch (e) {
+    // Ignorar si supera cuota
+  }
+  return {
+    allowed: true,
+    stats: { day: dayKey, count: list.length, limit: DAILY_USER_LIMIT, remaining: Math.max(0, DAILY_USER_LIMIT - list.length) }
+  };
+}
+
+function purgeRowsOlderThanMonthStart(sheet, dateColIdx, shouldPreserveRowFn) {
+  if (!sheet || sheet.getLastRow() < 2) return 0;
+  const monthStartMs = Date.parse(getCurrentMonthKey() + "-01T00:00:00.000Z");
+  const rows = sheet.getDataRange().getValues();
+  let deleted = 0;
+  for (let i = rows.length - 1; i >= 1; i--) {
+    if (shouldPreserveRowFn && shouldPreserveRowFn(rows[i])) continue;
+    const rawDate = String(rows[i][dateColIdx] || "").trim();
+    const rowMs = Date.parse(rawDate);
+    if (!isNaN(rowMs) && rowMs < monthStartMs) {
+      sheet.deleteRow(i + 1);
+      deleted++;
+    }
+  }
+  return deleted;
+}
+
+function runMonthlyCleanupServer(forceRun) {
+  const props = PropertiesService.getScriptProperties();
+  const curMonth = getCurrentMonthKey();
+  const lastMonth = props.getProperty("LAST_CLEANUP_MONTH") || "";
+  if (!forceRun && lastMonth === curMonth) {
+    return { ran: false, month: curMonth, lastCleanupMonth: lastMonth };
+  }
+
+  // Asegura respaldo HasPaidPackage en Billeteras_YT antes de purgar Pagos_USDT del mes anterior
+  const pSheet = getPaymentsSheet();
+  const pRows = pSheet.getDataRange().getValues();
+  for (let p = 1; p < pRows.length; p++) {
+    if (String(pRows[p][9] || "") === "Pago aprobado") {
+      grantPaidPackage(String(pRows[p][2] || ""), "");
+    }
+  }
+
+  const deletedPayments = purgeRowsOlderThanMonthStart(pSheet, 0, null);
+  const deletedPayouts = purgeRowsOlderThanMonthStart(getPayoutsSheet(), 7, function (r) {
+    // Nunca borra solicitudes pendientes de pago
+    return String(r[5] || "") !== "paid";
+  });
+  const deletedVerifies = purgeRowsOlderThanMonthStart(getVerifySheet(), 0, function (r) {
+    return String(r[3] || "") === "FOUNDER_SUB";
+  });
+  const deletedRefs = purgeRowsOlderThanMonthStart(getReferralsSheet(), 7, null);
+  const deletedFinishedCards = purgeRowsOlderThanMonthStart(getSheet(), 1, function (r) {
+    const hClean = normalizeHandle(r[3]);
+    if (hClean === normalizeHandle(FOUNDER_HANDLE)) return true;
+    const goalStr = String(r[15] || "").trim();
+    const quotaNum = Number(r[14] || 0);
+    const supportsNum = Number(r[17] || 0);
+    const isFinished =
+      (quotaNum > 0 && supportsNum >= quotaNum) ||
+      goalStr.indexOf("Orden cerrada") === 0 ||
+      goalStr.indexOf("Tiempo 30m cumplido") === 0;
+    return !isFinished;
+  });
+
+  // Limpia solo las tarjetas/esperas expiradas sin tocar a ningún socio activo ni usuarios guardados
+  props.setProperty("LAST_CLEANUP_MONTH", curMonth);
+  invalidatePublicCache();
+  return {
+    ran: true,
+    month: curMonth,
+    lastCleanupMonth: curMonth,
+    deleted: {
+      payments: deletedPayments,
+      payouts: deletedPayouts,
+      verifies: deletedVerifies,
+      referrals: deletedRefs,
+      finishedCards: deletedFinishedCards
+    }
+  };
+}
+
+function instalarLimpiezaMensual() {
+  const triggers = ScriptApp.getProjectTriggers();
+  for (let i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === "ejecutarLimpiezaMensualTrigger") {
+      ScriptApp.deleteTrigger(triggers[i]);
+    }
+  }
+  ScriptApp.newTrigger("ejecutarLimpiezaMensualTrigger").timeBased().onMonthDay(1).atHour(3).create();
+  return "Trigger mensual instalado correctamente.";
+}
+
+function ejecutarLimpiezaMensualTrigger() {
+  runMonthlyCleanupServer(false);
 }
 
 function getPayoutsSheet() {
@@ -399,6 +581,10 @@ function isAdminToken(accessToken) {
 }
 
 function hasPaidPackageServer(handle) {
+  const found = findWalletRow(handle, "");
+  if (found && String(found.row[11] || "").toLowerCase() === "si") {
+    return true;
+  }
   const clean = normalizeHandle(handle);
   if (!clean) return false;
   const pRows = getPaymentsSheet().getDataRange().getValues();
@@ -410,14 +596,25 @@ function hasPaidPackageServer(handle) {
   return false;
 }
 
+function grantPaidPackage(handle, channelId) {
+  const cleanH = "@" + normalizeHandle(handle || channelId);
+  const found = findWalletRow(cleanH, channelId);
+  if (!found) {
+    getWalletSheet().appendRow([cleanH, String(channelId || ""), 0, 0, 0, new Date().toISOString(), "no", 0, 0, "", "no", "si"]);
+    return;
+  }
+  found.sheet.getRange(found.rowIndex, 12).setValue("si");
+}
+
 function grantVip200(handle, channelId) {
   const cleanH = "@" + normalizeHandle(handle || channelId);
   const found = findWalletRow(cleanH, channelId);
   if (!found) {
-    getWalletSheet().appendRow([cleanH, String(channelId || ""), 0, 0, 0, new Date().toISOString(), "si"]);
+    getWalletSheet().appendRow([cleanH, String(channelId || ""), 0, 0, 0, new Date().toISOString(), "si", 0, 0, "", "no", "si"]);
     return;
   }
   found.sheet.getRange(found.rowIndex, 7).setValue("si");
+  found.sheet.getRange(found.rowIndex, 12).setValue("si");
 }
 
 function hasVip200Flag(handle, channelId) {
@@ -544,19 +741,8 @@ function getPartnerRowObj(handle) {
 }
 
 function pruneInactiveAffiliatesServer() {
-  const aSheet = getAffiliatesSheet();
-  const rows = aSheet.getDataRange().getValues();
-  const now = Date.now();
-  const maxIdleMs = 30 * 24 * 60 * 60 * 1000;
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][4] || "") !== "active") continue;
-    const regs = Number(rows[i][5] || 0);
-    const pays = Number(rows[i][6] || 0);
-    const lastMs = Date.parse(String(rows[i][10] || rows[i][9] || ""));
-    if (!isNaN(lastMs) && now - lastMs >= maxIdleMs && regs === 0 && pays === 0) {
-      aSheet.getRange(i + 1, 5).setValue("inactive_released");
-    }
-  }
+  // Los socios activos permanecen guardados hasta darse de baja o ser eliminados manualmente por el admin.
+  return 0;
 }
 
 function creditAffiliateCommission(inviterHandle, usdtAmount, buyerHandle) {
@@ -1031,12 +1217,25 @@ function verifyLikeReal(videoId, accessToken) {
 }
 
 function doGet() {
+  try {
+    const cached = CacheService.getScriptCache().get(PUBLIC_CACHE_KEY);
+    if (cached) {
+      return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
+    }
+  } catch (e) {
+    // Continuar sin caché
+  }
+
+  runMonthlyCleanupServer(false);
   const sheet = getSheet();
   settleExpiredBoostOrders(sheet);
   const rows = sheet.getDataRange().getValues();
   const affStats = getAffiliateStatsServer();
+  const dailyStats = getDailyStatsServer();
   if (rows.length < 2) {
-    return jsonResponse({ creators: [], affiliateStats: affStats });
+    const emptyPayloadStr = JSON.stringify({ creators: [], affiliateStats: affStats, dailyStats: dailyStats });
+    try { CacheService.getScriptCache().put(PUBLIC_CACHE_KEY, emptyPayloadStr, PUBLIC_CACHE_TTL_SEC); } catch (e) {}
+    return ContentService.createTextOutput(emptyPayloadStr).setMimeType(ContentService.MimeType.JSON);
   }
 
   const walletMap = getAllWalletEffortMap();
@@ -1086,10 +1285,13 @@ function doGet() {
     });
   }
 
-  return jsonResponse({
+  const fullPayloadStr = JSON.stringify({
     creators: creators,
-    affiliateStats: affStats
+    affiliateStats: affStats,
+    dailyStats: dailyStats
   });
+  try { CacheService.getScriptCache().put(PUBLIC_CACHE_KEY, fullPayloadStr, PUBLIC_CACHE_TTL_SEC); } catch (e) {}
+  return ContentService.createTextOutput(fullPayloadStr).setMimeType(ContentService.MimeType.JSON);
 }
 
 function doPost(e) {
@@ -1162,6 +1364,15 @@ function doPost(e) {
       const chId = (authChannel && authChannel.id) || "";
       if (!effectiveHandle && !chId) {
         return jsonResponse({ ok: false, error: "Identidad no provista" });
+      }
+      const dailyCheck = checkAndRecordDailyUser(effectiveHandle);
+      if (!dailyCheck.allowed) {
+        return jsonResponse({
+          ok: false,
+          dailyLimitReached: true,
+          dailyStats: dailyCheck.stats,
+          error: "Se alcanzó el límite diario de 1,000 usuarios nuevos hoy para mantener la app rápida. Vuelve mañana; los usuarios ya guardados conservan sus puntos."
+        });
       }
       const hasWallet = Boolean(findWalletRow(effectiveHandle, chId));
       const foundRow = findWalletRow(effectiveHandle, chId);
@@ -1622,6 +1833,7 @@ function doPost(e) {
       const effectiveReferredBy = referredBy || (walletRowForRef ? String(walletRowForRef.row[9] || "").trim() : "");
 
       const newBal = creditWallet(targetHandle, "", pack.points);
+      grantPaidPackage(targetHandle, "");
       if (pack.vip) grantVip200(targetHandle, "");
       if (effectiveReferredBy) creditAffiliateCommission(effectiveReferredBy, pack.usdt, targetHandle);
 
@@ -1843,11 +2055,38 @@ function doPost(e) {
       return jsonResponse({ ok: false, error: "Socio no encontrado." });
     }
 
+    if (action === "resign_affiliate") {
+      const accessToken = String(payload.accessToken || "").trim();
+      const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
+      const effHandle = normalizeHandle((authChannel && authChannel.customUrl) || payload.handle || "");
+      if (!effHandle) {
+        return jsonResponse({ ok: false, error: "Conecta tu YouTube o indica tu @usuario." });
+      }
+      const aSheet = getAffiliatesSheet();
+      const aRows = aSheet.getDataRange().getValues();
+      for (let i = 1; i < aRows.length; i++) {
+        if (normalizeHandle(aRows[i][0]) === effHandle) {
+          aSheet.deleteRow(i + 1);
+          const poSheet = getPayoutsSheet();
+          const poRows = poSheet.getDataRange().getValues();
+          for (let k = poRows.length - 1; k >= 1; k--) {
+            if (normalizeHandle(poRows[k][1]) === effHandle && String(poRows[k][5] || "") !== "paid") {
+              poSheet.deleteRow(k + 1);
+            }
+          }
+          const promoted = promoteWaitlistPartnersServer();
+          invalidatePublicCache();
+          return jsonResponse({ ok: true, promoted: promoted, affiliateStats: getAffiliateStatsServer() });
+        }
+      }
+      return jsonResponse({ ok: false, error: "No eres socio activo actualmente." });
+    }
+
     if (action === "admin_get_dashboard") {
       if (!isAdminToken(String(payload.accessToken || ""))) {
         return jsonResponse({ ok: false, error: "Acceso denegado: exclusivo para " + ADMIN_EMAIL });
       }
-      pruneInactiveAffiliatesServer();
+      runMonthlyCleanupServer(false);
       const aRows = getAffiliatesSheet().getDataRange().getValues();
       const affiliates = [];
       for (let i = 1; i < aRows.length; i++) {
@@ -1891,12 +2130,31 @@ function doPost(e) {
           netReceivedUsdt: Number(pRows[j][10] || pRows[j][4] || 0)
         });
       }
+      const wRows = getWalletSheet().getDataRange().getValues();
+      const users = [];
+      for (let w = 1; w < wRows.length; w++) {
+        const uh = String(wRows[w][0] || "").trim();
+        if (!uh) continue;
+        users.push({
+          handle: uh,
+          points: Number(wRows[w][2] || 0),
+          ownEarnedPoints: Number(wRows[w][7] || 0),
+          lockedPoints: Number(wRows[w][8] || 0),
+          hasVip200: String(wRows[w][6] || "").toLowerCase() === "si",
+          hasPaidPackage: String(wRows[w][11] || "").toLowerCase() === "si",
+          referredBy: String(wRows[w][9] || ""),
+          updatedAt: String(wRows[w][5] || "")
+        });
+      }
       return jsonResponse({
         ok: true,
         affiliateCap: getAffiliateCap(),
         affiliates: affiliates,
         payments: payments,
-        payoutRequests: getAffiliatePayoutsServer("")
+        payoutRequests: getAffiliatePayoutsServer(""),
+        users: users,
+        dailyStats: getDailyStatsServer(),
+        lastCleanupMonth: PropertiesService.getScriptProperties().getProperty("LAST_CLEANUP_MONTH") || getCurrentMonthKey()
       });
     }
 
@@ -1958,11 +2216,54 @@ function doPost(e) {
       for (let i = 1; i < aRows.length; i++) {
         if (normalizeHandle(aRows[i][0]) === handle) {
           aSheet.deleteRow(i + 1);
+          const poSheet = getPayoutsSheet();
+          const poRows = poSheet.getDataRange().getValues();
+          for (let k = poRows.length - 1; k >= 1; k--) {
+            if (normalizeHandle(poRows[k][1]) === handle && String(poRows[k][5] || "") !== "paid") {
+              poSheet.deleteRow(k + 1);
+            }
+          }
           const promoted = promoteWaitlistPartnersServer();
-          return jsonResponse({ ok: true, promoted: promoted });
+          invalidatePublicCache();
+          return jsonResponse({ ok: true, promoted: promoted, affiliateStats: getAffiliateStatsServer() });
         }
       }
       return jsonResponse({ ok: false, error: "Socio no encontrado." });
+    }
+
+    if (action === "admin_delete_user") {
+      if (!isAdminToken(String(payload.accessToken || ""))) {
+        return jsonResponse({ ok: false, error: "Acceso denegado." });
+      }
+      const handle = normalizeHandle(payload.handle || "");
+      if (!handle || handle === normalizeHandle(FOUNDER_HANDLE)) {
+        return jsonResponse({ ok: false, error: "Usuario inválido." });
+      }
+      const wSheet = getWalletSheet();
+      const wRows = wSheet.getDataRange().getValues();
+      let deletedWallet = false;
+      for (let w = wRows.length - 1; w >= 1; w--) {
+        if (normalizeHandle(wRows[w][0]) === handle) {
+          wSheet.deleteRow(w + 1);
+          deletedWallet = true;
+        }
+      }
+      const cRows = sheet.getDataRange().getValues();
+      for (let c = cRows.length - 1; c >= 1; c--) {
+        if (normalizeHandle(cRows[c][3]) === handle) {
+          sheet.deleteRow(c + 1);
+        }
+      }
+      invalidatePublicCache();
+      return jsonResponse({ ok: true, deletedWallet: deletedWallet });
+    }
+
+    if (action === "admin_run_monthly_cleanup") {
+      if (!isAdminToken(String(payload.accessToken || ""))) {
+        return jsonResponse({ ok: false, error: "Acceso denegado." });
+      }
+      const cleanRes = runMonthlyCleanupServer(true);
+      return jsonResponse({ ok: true, cleanup: cleanRes });
     }
 
     if (action === "admin_mark_affiliate_paid") {

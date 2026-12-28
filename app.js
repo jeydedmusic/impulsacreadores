@@ -65,6 +65,9 @@ const state = {
   activePayoutTarget: null,
   selectedAdminPayoutId: "",
   isPayingOut: false,
+  adminUsers: [],
+  dailyStats: null,
+  lastCleanupMonth: "",
   ytPlayer: null,
   ytApiPromise: null,
   watchTimerId: null,
@@ -231,6 +234,11 @@ const els = {
   adminPendingPayoutsBody: document.getElementById("adminPendingPayoutsBody"),
   adminPaidPayoutsBody: document.getElementById("adminPaidPayoutsBody"),
   adminPaymentsBody: document.getElementById("adminPaymentsBody"),
+  btnPartnerResign: document.getElementById("btnPartnerResign"),
+  adminDailyLimitLabel: document.getElementById("adminDailyLimitLabel"),
+  adminCleanupLabel: document.getElementById("adminCleanupLabel"),
+  btnAdminMonthlyCleanup: document.getElementById("btnAdminMonthlyCleanup"),
+  adminUsersBody: document.getElementById("adminUsersBody"),
   adminMarkPaidModal: document.getElementById("adminMarkPaidModal"),
   adminPaidPartnerSummary: document.getElementById("adminPaidPartnerSummary"),
   adminMarkPaidForm: document.getElementById("adminMarkPaidForm"),
@@ -1048,8 +1056,8 @@ function switchView(viewName) {
 
   if (target === "partner") {
     renderPartnerSection();
-    const myHandle = normalizeHandle(state.handle || state.viewerChannelTitle || "");
-    if (myHandle) syncWalletFromServer(myHandle, { silent: true });
+    const myHandle = formatHandle(state.ytUser?.handle || loadUserHandle() || "");
+    if (normalizeHandle(myHandle)) syncWalletFromServer(myHandle, state.oauthToken || "");
   }
   if (target === "admin") {
     renderAdminSection();
@@ -1334,6 +1342,9 @@ function renderMyChannelPanel() {
 async function syncWalletFromServer(handle, accessToken) {
   if (!state.creatorsApiUrl) return;
   const res = await syncApiAction({ action: "get_wallet", handle, accessToken });
+  if (res && res.dailyLimitReached) {
+    showToast(res.error || "Límite diario de 1.000 usuarios alcanzado. Intenta mañana.");
+  }
   if (res && res.ok) {
     const wallet = loadWallet();
     if (typeof res.balance === "number") {
@@ -1356,6 +1367,10 @@ async function syncWalletFromServer(handle, accessToken) {
       const list = loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== normalizeHandle(handle));
       list.unshift(res.partnerRecord);
       saveAffiliatesLocal(list);
+    } else if (res.hasWallet !== undefined || res.affiliateStats) {
+      const cleanH = normalizeHandle(handle);
+      saveAffiliatesLocal(loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== cleanH));
+      saveAffiliatePayoutsLocal(loadAffiliatePayoutsLocal().filter((p) => normalizeHandle(p.handle) !== cleanH));
     }
     if (Array.isArray(res.partnerReferrals)) {
       const cleanH = normalizeHandle(handle);
@@ -1368,6 +1383,7 @@ async function syncWalletFromServer(handle, accessToken) {
       saveAffiliatePayoutsLocal([...res.partnerPayouts, ...othersPo]);
     }
     if (res.affiliateStats) applyServerAffiliateStats(res.affiliateStats);
+    if (res.dailyStats) state.dailyStats = res.dailyStats;
     renderWalletAndStats();
     renderMyChannelPanel();
     updateRoleTabsUi();
@@ -2856,20 +2872,8 @@ function saveAffiliatePayoutsLocal(list) {
 }
 
 function pruneInactiveAffiliates(list) {
-  const daysMs = Number(state.affiliateConfig?.inactivityDays || 30) * 24 * 60 * 60 * 1000;
-  const now = Date.now();
-  let changed = false;
-  const next = list.map((aff) => {
-    if (aff.status !== "active") return aff;
-    const lastMs = Date.parse(aff.lastActivityAt || aff.createdAt || "") || now;
-    if (now - lastMs >= daysMs && Number(aff.registrations || 0) === 0 && Number(aff.paidCount || 0) === 0) {
-      changed = true;
-      return { ...aff, status: "inactive_released", updatedAt: new Date().toISOString() };
-    }
-    return aff;
-  });
-  if (changed) saveAffiliatesLocal(next);
-  return next;
+  // Los socios activos permanecen intactos hasta que se den de baja o los elimine el admin
+  return Array.isArray(list) ? list : [];
 }
 
 function recordLocalAffiliatePayment(inviterHandle, usdtAmount, buyerHandle = "", referralOnly = false) {
@@ -3258,6 +3262,38 @@ async function handleAffiliateJoin(e) {
   }
 }
 
+async function handlePartnerResign() {
+  const handle = formatHandle(state.ytUser?.handle || loadUserHandle() || "");
+  if (!normalizeHandle(handle)) return;
+  if (!window.confirm("¿Seguro que deseas darte de baja del Programa de Socios? Tu cupo quedará libre y deberás volver a postular si deseas entrar de nuevo.")) {
+    return;
+  }
+  if (state.creatorsApiUrl && state.apiAvailable) {
+    const res = await syncApiAction({
+      action: "resign_affiliate",
+      handle,
+      accessToken: state.oauthToken || "",
+    });
+    if (res && res.affiliateStats) applyServerAffiliateStats(res.affiliateStats);
+    if (res && !res.ok && res.error) {
+      showToast(res.error);
+      return;
+    }
+  }
+  const cleanH = normalizeHandle(handle);
+  const remaining = loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== cleanH);
+  saveAffiliatesLocal(remaining);
+  saveAffiliatePayoutsLocal(loadAffiliatePayoutsLocal().filter((p) => !(normalizeHandle(p.handle) === cleanH && isPendingPayoutStatus(p.status))));
+  if (state.serverAffiliateStats) {
+    state.serverAffiliateStats.activeCount = remaining.filter((a) => a.status === "active").length;
+  }
+  updateRoleTabsUi();
+  renderPartnerSection();
+  renderAdminSection();
+  switchView("user");
+  showToast("✓ Te diste de baja como Socio. Tu cupo fue liberado.");
+}
+
 async function handleSaveAffiliateBinance(e) {
   e.preventDefault();
   const myPartner = getActivePartnerRecord();
@@ -3538,6 +3574,16 @@ function renderAdminSection() {
     els.adminCapLabel.textContent = `${activeCount} / ${cap} cupos activos (${availableCount} disponibles)`;
   }
   if (els.adminCapInput) els.adminCapInput.value = String(cap);
+  if (els.adminDailyLimitLabel) {
+    const dCount = Number(state.dailyStats?.count || 0);
+    const dLimit = Number(state.dailyStats?.limit || 1000);
+    els.adminDailyLimitLabel.textContent = `${dCount.toLocaleString("es-ES")} / ${dLimit.toLocaleString("es-ES")} usuarios hoy`;
+  }
+  if (els.adminCleanupLabel) {
+    els.adminCleanupLabel.textContent = state.lastCleanupMonth
+      ? `Última limpieza: ${state.lastCleanupMonth} (usuarios y socios activos intactos)`
+      : "Automática cada mes (preserva usuarios y socios activos)";
+  }
 
   const { pendingReqs, paidReqs } = getAdminPendingPayoutsList(affiliates);
 
@@ -3694,6 +3740,33 @@ function renderAdminSection() {
       els.adminPaymentsBody.appendChild(tr);
     });
   }
+
+  const users = Array.isArray(state.adminUsers) ? state.adminUsers : [];
+  if (els.adminUsersBody) {
+    els.adminUsersBody.innerHTML =
+      users.length === 0
+        ? '<tr><td colspan="6" class="muted">Pulsa "Sincronizar" para cargar los usuarios guardados desde Google Sheets.</td></tr>'
+        : "";
+    users.forEach((u) => {
+      const tr = document.createElement("tr");
+      const planBadge = u.hasVip200
+        ? '<span class="badge badge-vip">VIP 200</span>'
+        : u.hasPaidPackage
+          ? '<span class="badge badge-collab">Paquete Pago</span>'
+          : '<span class="badge">Orgánico</span>';
+      tr.innerHTML = `
+        <td><strong>${escapeHtml(u.handle)}</strong><br><small class="muted">${escapeHtml(u.channelId || "—")}</small></td>
+        <td><strong>${Number(u.balance || 0)} pts</strong></td>
+        <td>${Number(u.ownEarnedPoints || 0)} propios / ${Number(u.lockedPoints || 0)} bloq.</td>
+        <td>${escapeHtml(u.referredBy || "Directo")}</td>
+        <td>${planBadge}</td>
+        <td><button type="button" class="link-btn link-btn-danger btn-admin-delete-user" style="font-size:0.74rem;">✕ Eliminar</button></td>
+      `;
+      const delUserBtn = tr.querySelector(".btn-admin-delete-user");
+      if (delUserBtn) delUserBtn.addEventListener("click", () => handleAdminDeleteUser(u));
+      els.adminUsersBody.appendChild(tr);
+    });
+  }
 }
 
 async function ensureAdminServerToken() {
@@ -3828,9 +3901,13 @@ async function handleAdminDeleteAffiliate(aff) {
       accessToken: state.oauthToken,
     });
   }
-  const remaining = loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== normalizeHandle(aff.handle));
+  const cleanAff = normalizeHandle(aff.handle);
+  const remaining = loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== cleanAff);
   saveAffiliatesLocal(remaining);
-  showToast(`Socio ${aff.handle} eliminado.`);
+  saveAffiliatePayoutsLocal(
+    loadAffiliatePayoutsLocal().filter((p) => !(normalizeHandle(p.handle) === cleanAff && isPendingPayoutStatus(p.status)))
+  );
+  showToast(`Socio ${aff.handle} eliminado del panel y de la hoja.`);
   if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
     await refreshAdminFromServer({ silent: true });
   } else {
@@ -3840,6 +3917,55 @@ async function handleAdminDeleteAffiliate(aff) {
     updateRoleTabsUi();
     renderPartnerSection();
     renderAdminSection();
+  }
+}
+
+async function handleAdminDeleteUser(user) {
+  if (!isAdminUser() || !user || !user.handle) return;
+  if (!window.confirm(`¿Eliminar definitivamente al usuario ${user.handle} y su saldo guardado? Esta acción no se puede deshacer.`)) {
+    return;
+  }
+  if (state.creatorsApiUrl && state.apiAvailable && (await ensureAdminServerToken())) {
+    const res = await syncApiAction({
+      action: "admin_delete_user",
+      handle: user.handle,
+      accessToken: state.oauthToken,
+    });
+    if (res && !res.ok) {
+      showToast(res.error || "No se pudo eliminar el usuario.");
+      return;
+    }
+  }
+  const cleanU = normalizeHandle(user.handle);
+  state.adminUsers = (state.adminUsers || []).filter((u) => normalizeHandle(u.handle) !== cleanU);
+  const map = loadWalletsByHandleMap();
+  if (map[cleanU]) {
+    delete map[cleanU];
+    saveWalletsByHandleMap(map);
+  }
+  renderAdminSection();
+  showToast(`✓ Usuario ${user.handle} eliminado permanentemente.`);
+}
+
+async function handleAdminMonthlyCleanup() {
+  if (!isAdminUser()) return;
+  if (!window.confirm("¿Ejecutar limpieza mensual del mes pasado? Se limpiarán logs antiguos de pagos, retiros ya pagados y fichas finalizadas, conservando todos los usuarios y socios activos.")) {
+    return;
+  }
+  if (state.creatorsApiUrl && state.apiAvailable && (await ensureAdminServerToken())) {
+    const res = await syncApiAction({
+      action: "admin_run_monthly_cleanup",
+      accessToken: state.oauthToken,
+    });
+    if (res && res.ok) {
+      if (res.monthKey) state.lastCleanupMonth = res.monthKey;
+      await refreshAdminFromServer({ silent: true });
+      showToast(`✓ Limpieza mensual ejecutada (${Number(res.removedRows || 0)} registros antiguos depurados). Usuarios y socios activos intactos.`);
+      return;
+    }
+    showToast(res?.error || "No se pudo ejecutar la limpieza mensual.");
+  } else {
+    showToast("Conecta la API de Google Apps Script para ejecutar la limpieza en el servidor.");
   }
 }
 
@@ -4025,6 +4151,9 @@ async function refreshAdminFromServer(opts = {}) {
     if (Array.isArray(res.affiliates)) saveAffiliatesLocal(res.affiliates);
     if (Array.isArray(res.payments)) saveLocalPayments(res.payments);
     if (Array.isArray(res.payoutRequests)) saveAffiliatePayoutsLocal(res.payoutRequests);
+    if (Array.isArray(res.users)) state.adminUsers = res.users;
+    if (res.dailyStats) state.dailyStats = res.dailyStats;
+    if (res.lastCleanupMonth !== undefined) state.lastCleanupMonth = String(res.lastCleanupMonth || "");
     if (typeof res.affiliateCap === "number") {
       const activeCount = Array.isArray(res.affiliates)
         ? res.affiliates.filter((a) => a.status === "active").length
@@ -4510,9 +4639,11 @@ function bindEvents() {
   }
   if (els.affBinanceForm) els.affBinanceForm.addEventListener("submit", handleSaveAffiliateBinance);
   if (els.btnAffRequestPayout) els.btnAffRequestPayout.addEventListener("click", openPartnerPayoutModal);
+  if (els.btnPartnerResign) els.btnPartnerResign.addEventListener("click", handlePartnerResign);
   if (els.partnerPayoutForm) els.partnerPayoutForm.addEventListener("submit", handleRequestAffiliatePayout);
   if (els.btnAdminSaveCap) els.btnAdminSaveCap.addEventListener("click", handleAdminSaveCap);
   if (els.btnAdminRefresh) els.btnAdminRefresh.addEventListener("click", () => refreshAdminFromServer({ interactive: true }));
+  if (els.btnAdminMonthlyCleanup) els.btnAdminMonthlyCleanup.addEventListener("click", handleAdminMonthlyCleanup);
   if (els.btnAdminAuthSync) els.btnAdminAuthSync.addEventListener("click", () => refreshAdminFromServer({ interactive: true }));
   if (els.btnAdminPaySelected) els.btnAdminPaySelected.addEventListener("click", openSelectedAdminPayoutModal);
   if (els.adminAddPartnerForm) els.adminAddPartnerForm.addEventListener("submit", handleAdminAddPartner);
