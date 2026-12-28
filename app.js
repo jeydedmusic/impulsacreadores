@@ -90,9 +90,6 @@ const els = {
   heroOwnProgressCount: document.getElementById("heroOwnProgressCount"),
   heroUnlockProgressFill: document.getElementById("heroUnlockProgressFill"),
   heroUnlockProgressNote: document.getElementById("heroUnlockProgressNote"),
-  walletBalance: document.getElementById("walletBalance"),
-  walletProgressText: document.getElementById("walletProgressText"),
-  redeemFeedback: document.getElementById("redeemFeedback"),
   btnYouTubeLogin: document.getElementById("btnYouTubeLogin"),
   btnHeroYouTubeLogin: document.getElementById("btnHeroYouTubeLogin"),
   ytUserChip: document.getElementById("ytUserChip"),
@@ -156,6 +153,9 @@ const els = {
   fRedeemPoints: document.getElementById("fRedeemPoints"),
   formWalletBalance: document.getElementById("formWalletBalance"),
   fRedeemEquivalence: document.getElementById("fRedeemEquivalence"),
+  formZeroPointsNotice: document.getElementById("formZeroPointsNotice"),
+  btnGoEarnFreeFromModal: document.getElementById("btnGoEarnFreeFromModal"),
+  btnGoBuyPackFromModal: document.getElementById("btnGoBuyPackFromModal"),
   btnSubmitChannel: document.getElementById("btnSubmitChannel"),
   submissionResult: document.getElementById("submissionResult"),
   submissionStatusText: document.getElementById("submissionStatusText"),
@@ -166,11 +166,6 @@ const els = {
   generatedLinkPreview: document.getElementById("generatedLinkPreview"),
   copyFeedback: document.getElementById("copyFeedback"),
   toastNotice: document.getElementById("toastNotice"),
-  customRedeemForm: document.getElementById("customRedeemForm"),
-  customRedeemType: document.getElementById("customRedeemType"),
-  customRedeemQty: document.getElementById("customRedeemQty"),
-  customRedeemTotal: document.getElementById("customRedeemTotal"),
-  btnCustomRedeem: document.getElementById("btnCustomRedeem"),
   myChannelPanel: document.getElementById("myChannelPanel"),
   myChannelStatusBadge: document.getElementById("myChannelStatusBadge"),
   myChannelTitle: document.getElementById("myChannelTitle"),
@@ -186,8 +181,6 @@ const els = {
   myCardsList: document.getElementById("myCardsList"),
   btnCopyMyRefLink: document.getElementById("btnCopyMyRefLink"),
   btnPanelAddCard: document.getElementById("btnPanelAddCard"),
-  redeemTargetBar: document.getElementById("redeemTargetBar"),
-  redeemTargetSelect: document.getElementById("redeemTargetSelect"),
   queueModeNotice: document.getElementById("queueModeNotice"),
   formVideoError: document.getElementById("formVideoError"),
   partnerRestrictedNotice: document.getElementById("partnerRestrictedNotice"),
@@ -1048,7 +1041,7 @@ function updateRoleTabsUi() {
   const isFull = activeCount >= cap;
 
   if (els.publicPartnerSlotDesc) {
-    els.publicPartnerSlotDesc.innerHTML = `Cupo actual limitado a <strong>${cap} socios activos</strong> (<strong>${activeCount}/${cap}</strong> ocupados). Comisión del 30% en USDT sobre pagos referidos y retiros semanales en BEP-20 (mínimo 20 USDT).`;
+    els.publicPartnerSlotDesc.innerHTML = `Gana <strong>30% en USDT BEP-20</strong> por cada paquete que compren tus referidos (retiros desde 20 USDT). Cupos: <strong>${activeCount}/${cap}</strong> activos.`;
   }
   if (els.publicPartnerFullBanner) {
     els.publicPartnerFullBanner.classList.toggle("hidden", isPartner || !isFull);
@@ -1193,36 +1186,7 @@ function getUserActiveCards(handle) {
   return state.creators.filter((c) => normalizeHandle(c.handle) === clean);
 }
 
-function renderRedeemTargets() {
-  if (!els.redeemTargetBar || !els.redeemTargetSelect) return;
-  const activeHandle = state.ytUser?.handle || loadUserHandle();
-  const myCards = getUserActiveCards(activeHandle);
-  const fallbackCards = myCards.length > 0 ? myCards : loadLocalCreators();
-
-  if (fallbackCards.length === 0) {
-    els.redeemTargetBar.classList.add("hidden");
-    els.redeemTargetSelect.innerHTML = "";
-    return;
-  }
-
-  const prevSelected = els.redeemTargetSelect.value;
-  els.redeemTargetSelect.innerHTML = "";
-  fallbackCards.forEach((card, idx) => {
-    const opt = document.createElement("option");
-    opt.value = String(card.id);
-    const remaining = Math.max(0, Number(card.boostQuota || 0) - getEffectiveSupports(card));
-    opt.textContent = `${card.name} — ${card.boostGoal || "Video #" + (idx + 1)} (${remaining} turnos activos)`;
-    els.redeemTargetSelect.appendChild(opt);
-  });
-
-  if (prevSelected && fallbackCards.some((c) => String(c.id) === prevSelected)) {
-    els.redeemTargetSelect.value = prevSelected;
-  }
-  els.redeemTargetBar.classList.remove("hidden");
-}
-
 function renderMyChannelPanel() {
-  renderRedeemTargets();
   if (!els.myChannelPanel) return;
   const activeHandle = state.ytUser?.handle || loadUserHandle();
   if (!activeHandle) {
@@ -1282,14 +1246,14 @@ function renderMyChannelPanel() {
             }</span>
           </div>
           <div class="my-card-item-actions">
-            <a href="#canjes" class="btn btn-secondary btn-sm btn-panel-boost">${finished ? "Impulsar otra vez" : "+ Puntos"}</a>
+            <button type="button" class="btn btn-secondary btn-sm btn-panel-boost">${finished ? "Crear Ficha Nueva" : "+ Nueva Ficha"}</button>
             ${isOwnCard(card) ? '<button type="button" class="link-btn link-btn-danger btn-panel-delete">✕ Eliminar</button>' : ""}
           </div>
         `;
         const boostLink = item.querySelector(".btn-panel-boost");
         if (boostLink) {
           boostLink.addEventListener("click", () => {
-            if (els.redeemTargetSelect) els.redeemTargetSelect.value = String(card.id);
+            openJoinModal();
           });
         }
         const delBtn = item.querySelector(".btn-panel-delete");
@@ -1541,12 +1505,8 @@ function renderWalletAndStats() {
   const unlocked = isPublishingUnlocked(wallet);
 
   if (els.headerPoints) els.headerPoints.textContent = wallet.points;
-  if (els.walletBalance) els.walletBalance.textContent = `${wallet.points} pts`;
   if (els.statPointsUser) els.statPointsUser.textContent = `${wallet.points} pts`;
   if (els.statLockedPointsUser) els.statLockedPointsUser.textContent = `${wallet.lockedPoints} pts`;
-  if (els.walletProgressText) {
-    els.walletProgressText.textContent = `Bloqueados: ${wallet.lockedPoints} pts · Apoyos: ${totalSupportsDone}`;
-  }
 
   if (els.heroAvailBadge) els.heroAvailBadge.textContent = `${wallet.points} pts`;
   if (els.heroLockedBadge) els.heroLockedBadge.textContent = `${wallet.lockedPoints} pts`;
@@ -1554,8 +1514,8 @@ function renderWalletAndStats() {
   if (els.heroUnlockProgressFill) els.heroUnlockProgressFill.style.width = `${pct}%`;
   if (els.heroUnlockProgressNote) {
     els.heroUnlockProgressNote.textContent = unlocked
-      ? "✓ Ya reuniste 20 puntos propios. Tu bono está libre y puedes subir tu ficha gratis."
-      : `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} puntos propios para liberar tu bono de afiliado y habilitar la subida de tu ficha.`;
+      ? "✓ Meta alcanzada. Ya puedes crear tu ficha y canjear tus puntos."
+      : `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} puntos propios para liberar bonos y subir tu ficha gratis.`;
   }
 
   const totalCount = state.manifest?.totalCreators || state.creators.length;
@@ -1566,26 +1526,7 @@ function renderWalletAndStats() {
     ).length;
   }
 
-  updateCustomRedeemPreview();
   updateOwnPointsGateUi();
-}
-
-function getCustomRedeemCalc() {
-  if (!els.customRedeemType || !els.customRedeemQty) {
-    return { unitCost: 2, label: "Vistas Reales", qty: 5, totalCost: 10 };
-  }
-  const [unitStr, label] = String(els.customRedeemType.value || "2|Vistas Reales").split("|");
-  const unitCost = Math.max(1, Number(unitStr || 2));
-  const qty = Math.max(1, Math.min(5000, Math.floor(Number(els.customRedeemQty.value || 1))));
-  return { unitCost, label, qty, totalCost: unitCost * qty };
-}
-
-function updateCustomRedeemPreview() {
-  if (!els.customRedeemTotal || !els.btnCustomRedeem) return;
-  const wallet = loadWallet();
-  const { totalCost } = getCustomRedeemCalc();
-  els.customRedeemTotal.textContent = `${totalCost} pts`;
-  els.btnCustomRedeem.className = wallet.points >= totalCost ? "btn btn-ready" : "btn btn-secondary";
 }
 
 function renderCategories() {
@@ -2242,10 +2183,31 @@ function updateFormRedeemPreview() {
   if (els.formWalletBalance) {
     els.formWalletBalance.textContent = `Disponibles: ${wallet.points} pts`;
   }
+  const founderBypass = isAdminUser();
+  const noPoints = !founderBypass && Number(wallet.points || 0) <= 0;
+
+  if (els.fRedeemType) els.fRedeemType.disabled = noPoints;
+  if (els.fRedeemPoints) {
+    els.fRedeemPoints.disabled = noPoints;
+    if (noPoints) els.fRedeemPoints.value = "0";
+  }
+  document.querySelectorAll(".btn-chip-pts").forEach((chip) => {
+    chip.disabled = noPoints;
+  });
+  if (els.formZeroPointsNotice) {
+    els.formZeroPointsNotice.classList.toggle("hidden", !noPoints);
+  }
+
   if (!els.fRedeemEquivalence) return;
 
+  if (noPoints) {
+    els.fRedeemEquivalence.className = "form-eq-preview is-error";
+    els.fRedeemEquivalence.innerHTML =
+      "🔒 Canje bloqueado: tu saldo disponible es <strong>0 pts</strong>. Gana puntos gratis o adquiere un paquete para poder canjear al crear tu ficha.";
+    return;
+  }
+
   const { unitCost, label, requestedPts, units, usedPts, leftoverPts } = getFormRedeemCalc();
-  const founderBypass = isAdminUser();
 
   if (requestedPts === 0) {
     if (!founderBypass) {
@@ -2291,126 +2253,6 @@ function openJoinModal() {
   updateOwnPointsGateUi();
   updateFormRedeemPreview();
   els.joinModal.classList.remove("hidden");
-}
-
-function showRedeemFeedback(message, isError = false) {
-  els.redeemFeedback.textContent = message;
-  els.redeemFeedback.className = `redeem-feedback ${isError ? "is-error" : ""}`;
-  els.redeemFeedback.classList.remove("hidden");
-}
-
-async function handleRedeem(cost, rewardLabel, quota = 2) {
-  const wallet = loadWallet();
-  const founderBypass = isCurrentUserFounder();
-  if (!founderBypass && wallet.points < cost) {
-    const missing = cost - wallet.points;
-    showRedeemFeedback(
-      `Te faltan ${missing} pts disponibles para canjear "${rewardLabel}". Completa acciones en la vitrina (@JeydedMusic u otros canales).`,
-      true
-    );
-    return;
-  }
-
-  const activeHandle = state.ytUser?.handle || loadUserHandle();
-  const selectedId = els.redeemTargetSelect?.value || "";
-  const targetCreator =
-    (selectedId && state.creators.find((c) => String(c.id) === String(selectedId))) ||
-    state.creators.find((c) => activeHandle && normalizeHandle(c.handle) === normalizeHandle(activeHandle)) ||
-    loadLocalCreators()[0];
-
-  if (!targetCreator) {
-    showRedeemFeedback(
-      `Tienes ${wallet.points} pts disponibles, pero primero sube tu ficha en "+ Sumar Canal".`,
-      true
-    );
-    openJoinModal();
-    return;
-  }
-
-  if (state.creatorsApiUrl && state.apiAvailable) {
-    const apiRes = await syncApiAction({
-      action: "redeem",
-      handle: targetCreator.handle,
-      creatorId: targetCreator.id,
-      cost,
-      quota,
-      rewardLabel,
-    });
-    if (apiRes && !apiRes.ok) {
-      if (typeof apiRes?.balance === "number") {
-        setWalletBalanceFromServer(apiRes.balance);
-        renderWalletAndStats();
-      }
-      showRedeemFeedback((apiRes && apiRes.error) || "No se pudo completar el canje en el servidor.", true);
-      return;
-    }
-    if (apiRes && apiRes.ok) {
-      setWalletBalanceFromServer(apiRes.balance);
-    } else if (!founderBypass) {
-      wallet.points -= cost;
-      wallet.redemptions.push({ date: todayKey(), creatorId: targetCreator.id, cost, rewardLabel, quota });
-      saveWallet(wallet);
-    }
-  } else if (!founderBypass) {
-    wallet.points -= cost;
-    wallet.redemptions.push({ date: todayKey(), creatorId: targetCreator.id, cost, rewardLabel, quota });
-    saveWallet(wallet);
-  }
-
-  const localCreators = loadLocalCreators();
-  const localIdx = localCreators.findIndex((c) => String(c.id) === String(targetCreator.id));
-  if (localIdx !== -1) {
-    const supportsNow = getEffectiveSupports(localCreators[localIdx]);
-    const prevOrderCost = Number(localCreators[localIdx].orderCost || 0);
-    const prevOrderQuota = Number(localCreators[localIdx].orderQuota || 0);
-    const prevOrderStart = Number(localCreators[localIdx].orderStartSupports || 0);
-    const remOldTurns = Math.max(0, prevOrderQuota - Math.max(0, supportsNow - prevOrderStart));
-    const remOldCost = prevOrderQuota > 0 ? Math.round(prevOrderCost * (remOldTurns / prevOrderQuota)) : 0;
-
-    localCreators[localIdx].orderFinished = false;
-    if (wallet.hasVip200) localCreators[localIdx].isVip200 = true;
-    localCreators[localIdx].boostPoints = Number(localCreators[localIdx].boostPoints || 0) + cost;
-    localCreators[localIdx].boostQuota = Math.max(Number(localCreators[localIdx].boostQuota || 0), supportsNow) + quota;
-    localCreators[localIdx].orderCost = remOldCost + cost;
-    localCreators[localIdx].orderQuota = remOldTurns + quota;
-    localCreators[localIdx].orderStartSupports = supportsNow;
-    localCreators[localIdx].boostGoal = rewardLabel;
-    localCreators[localIdx].boostedAt = new Date().toISOString();
-    saveLocalCreators(localCreators);
-  }
-
-  const idx = state.creators.findIndex((c) => String(c.id) === String(targetCreator.id));
-  if (idx !== -1) {
-    const supportsNow = getEffectiveSupports(state.creators[idx]);
-    const prevOrderCost = Number(state.creators[idx].orderCost || 0);
-    const prevOrderQuota = Number(state.creators[idx].orderQuota || 0);
-    const prevOrderStart = Number(state.creators[idx].orderStartSupports || 0);
-    const remOldTurns = Math.max(0, prevOrderQuota - Math.max(0, supportsNow - prevOrderStart));
-    const remOldCost = prevOrderQuota > 0 ? Math.round(prevOrderCost * (remOldTurns / prevOrderQuota)) : 0;
-
-    state.creators[idx].orderFinished = false;
-    if (wallet.hasVip200) state.creators[idx].isVip200 = true;
-    state.creators[idx].boostPoints = Number(state.creators[idx].boostPoints || 0) + cost;
-    state.creators[idx].boostQuota = Math.max(Number(state.creators[idx].boostQuota || 0), supportsNow) + quota;
-    state.creators[idx].orderCost = remOldCost + cost;
-    state.creators[idx].orderQuota = remOldTurns + quota;
-    state.creators[idx].orderStartSupports = supportsNow;
-    state.creators[idx].boostGoal = rewardLabel;
-    state.creators[idx].boostedAt = new Date().toISOString();
-  }
-
-  renderWalletAndStats();
-  renderCreators();
-  renderMyChannelPanel();
-  const qInfo = getQueueInfo(state.creators[idx] || targetCreator);
-  const posText = qInfo.isVip
-    ? `Posición #${qInfo.pos} VIP (sin límite de 30m)`
-    : qInfo.inActiveWindow
-      ? `Posición #${qInfo.pos} en cola`
-      : `Posición #${qInfo.pos} en espera (rotación por bloques de 10)`;
-  showRedeemFeedback(
-    `✓ ¡Canje activado! "${rewardLabel}" (-${cost} pts) dio +${quota} turnos a "${targetCreator.name}". ${posText}.`
-  );
 }
 
 function buildReferralUrl(handle) {
@@ -4181,13 +4023,16 @@ function bindEvents() {
     });
   }
 
-  if (els.customRedeemType) els.customRedeemType.addEventListener("change", updateCustomRedeemPreview);
-  if (els.customRedeemQty) els.customRedeemQty.addEventListener("input", updateCustomRedeemPreview);
-  if (els.customRedeemForm) {
-    els.customRedeemForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const { label, qty, totalCost } = getCustomRedeemCalc();
-      handleRedeem(totalCost, `${qty} ${label}`, qty);
+  if (els.btnGoEarnFreeFromModal) {
+    els.btnGoEarnFreeFromModal.addEventListener("click", () => {
+      closeModal("joinModal");
+      document.getElementById("directorio")?.scrollIntoView({ behavior: "smooth" });
+    });
+  }
+  if (els.btnGoBuyPackFromModal) {
+    els.btnGoBuyPackFromModal.addEventListener("click", () => {
+      closeModal("joinModal");
+      document.getElementById("canjes")?.scrollIntoView({ behavior: "smooth" });
     });
   }
 

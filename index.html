@@ -29,9 +29,9 @@
       </a>
 
       <nav class="nav-links" aria-label="Navegación principal">
-        <a href="#canjes">Puntos y Planes</a>
-        <a href="#directorio">Vitrina de Tareas</a>
-        <a href="#socios-marketing">Socios Marketing</a>
+        <a href="#ganar-gratis">Ganar Gratis</a>
+        <a href="#directorio">Vitrina de Fichas</a>
+        <a href="#canjes">Equivalencias y Planes</a>
         <a href="#privacidad">Privacidad</a>
       </nav>
 
@@ -80,14 +80,14 @@
   <main>
     <!-- ==================== VISTA 1: USUARIO Y VITRINA ==================== -->
     <div id="userView">
-      <!-- Hero Directo Sin Bloqueo Inicial -->
+      <!-- 1. HERO CON GANCHO DIRECTO -->
       <section id="canal-principal" class="hero">
         <div class="container hero-layout">
           <div class="hero-copy">
-            <div class="pill">Acceso Directo · Crece Gratis en YouTube</div>
-            <h1>Impulsa tu canal con <span>apoyo real</span> entre creadores</h1>
+            <div class="pill">Comunidad Orgánica · 100% Gratis para Empezar</div>
+            <h1>Crece en YouTube <span>sin algoritmos</span>: apoyo real entre creadores</h1>
             <p class="hero-subtitle">
-              Crece en YouTube gratis e impulsa tus videos con audiencia real. Conecta tu canal, suma <strong>20 puntos</strong> apoyando a otros creadores en la vitrina y canjéalos al instante por <strong>vistas reales, likes, comentarios y suscriptores</strong>.
+              Únete a una red activa, gana puntos colaborando, sube tu ficha y escala tu audiencia.
             </p>
 
             <div class="hero-cta">
@@ -95,21 +95,18 @@
                 1. Conectar mi YouTube
               </button>
               <a href="#directorio" class="btn btn-secondary btn-lg">
-                2. Ir a la Vitrina de Acciones ↓
+                2. Ir a la Vitrina ↓
               </a>
-              <button id="btnHeroJoin" class="btn btn-secondary btn-lg" type="button">
-                3. Subir mi Ficha Gratis
-              </button>
             </div>
 
             <div class="hero-stats" aria-label="Métricas de la comunidad">
               <div class="stat">
                 <strong id="statCreators">1</strong>
-                <span>Canales en vitrina</span>
+                <span>Canales activos</span>
               </div>
               <div class="stat">
                 <strong id="statBoosted">1</strong>
-                <span>Con turnos activos</span>
+                <span>En turno</span>
               </div>
               <div class="stat">
                 <strong id="statPointsUser">0 pts</strong>
@@ -122,13 +119,13 @@
             </div>
           </div>
 
-          <!-- Tarjeta de Progreso del Usuario y Economía Clara -->
-          <aside class="founder-spotlight" aria-label="Resumen de puntos y desbloqueo">
+          <!-- Progreso compacto -->
+          <aside class="founder-spotlight" aria-label="Resumen de progreso">
             <div class="founder-ribbon">
               <span class="pulse-dot" aria-hidden="true"></span>
-              <span>PROGRESO PARA HABILITAR TU FICHA Y LIBERAR BONO</span>
+              <span>TU PROGRESO ACTUAL</span>
             </div>
-            <div class="founder-body" style="display:grid;gap:0.85rem;">
+            <div class="founder-body" style="display:grid;gap:0.8rem;">
               <div class="unlock-points-row">
                 <span class="badge badge-collab">Disponibles: <strong id="heroAvailBadge">0 pts</strong></span>
                 <span class="badge badge-locked-pts">Bloqueados: <strong id="heroLockedBadge">0 pts</strong></span>
@@ -136,23 +133,19 @@
 
               <div>
                 <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:0.35rem;">
-                  <strong>Progreso de puntos propios</strong>
+                  <strong>Meta inicial para publicar gratis</strong>
                   <span id="heroOwnProgressCount">0 / 20 pts</span>
                 </div>
                 <div class="progress-track">
                   <div id="heroUnlockProgressFill" class="progress-fill" style="width: 0%"></div>
                 </div>
                 <p id="heroUnlockProgressNote" class="muted" style="margin:0.45rem 0 0;font-size:0.82rem;">
-                  Genera 20 puntos propios en la vitrina inferior para desbloquear bonos de afiliado y publicar tu ficha.
+                  Apoya creadores en la vitrina para llegar a 20 pts propios y subir tu ficha.
                 </p>
               </div>
 
-              <div class="founder-goal" style="margin:0;">
-                • Suscribir a @JeydedMusic (+20 pts) · Comentar (+6) · Like (+4) · Ver 15s (+4)
-              </div>
-
               <a href="#directorio" class="btn btn-primary" style="width:100%;">
-                Completar Acciones en la Vitrina ↓
+                Empezar a Sumar Puntos ↓
               </a>
             </div>
           </aside>
@@ -205,178 +198,115 @@
           <div class="my-cards-section">
             <div class="my-cards-header">
               <strong>Tus fichas y campañas</strong>
-              <span class="muted">Activas hasta consumir sus puntos o cumplir su límite de tiempo en alta demanda.</span>
+              <span class="muted">Asigna y canjea tus puntos al momento de crear una nueva ficha.</span>
             </div>
             <div id="myCardsList" class="my-cards-list"></div>
           </div>
 
           <div class="my-channel-actions">
-            <button id="btnPanelAddCard" type="button" class="btn btn-secondary">+ Nueva Ficha</button>
-            <a href="#canjes" class="btn btn-secondary">Canjear Puntos</a>
-            <button id="btnCopyMyRefLink" type="button" class="btn btn-primary">🔗 Copiar mi Invitación</button>
+            <button id="btnPanelAddCard" type="button" class="btn btn-primary">+ Crear Ficha y Canjear Puntos</button>
+            <button id="btnCopyMyRefLink" type="button" class="btn btn-secondary">🔗 Copiar mi Invitación</button>
           </div>
         </div>
       </section>
 
-      <!-- Centro de Canjes y Planes BEP-20 -->
-      <section id="canjes" class="section section-alt">
+      <!-- BLOQUE 1 (PRIORIDAD MÁXIMA): GANANCIA GRATIS, REFERIDOS Y SOCIOS 30% -->
+      <section id="ganar-gratis" class="growth-priority-section" aria-label="Ganancia gratis y crecimiento inmediato">
         <div class="container">
-          <div class="exchange-header">
+          <div class="growth-priority-head">
             <div>
-              <span class="pill">Tabla de Puntos · Solo Red BEP-20</span>
-              <h2>Puntos, Equivalencias y Planes de Impulso</h2>
-              <p class="muted">
-                Usa la plataforma gratis sumando puntos en la vitrina, o acelera tu canal con paquetes <strong>USDT (Red BEP-20)</strong> con cálculo de comisión y validación automática.
-              </p>
+              <span class="pill">Prioridad 1 · Empieza Gratis Hoy</span>
+              <h2>Gana Puntos, Invita y Crece en 3 Pasos</h2>
             </div>
-            <div class="wallet-card">
-              <span class="wallet-label">Puntos Disponibles</span>
-              <strong id="walletBalance" class="wallet-amount">0 pts</strong>
-              <span id="walletProgressText" class="wallet-sub">Bloqueados: 0 pts · Apoyos: 0</span>
-            </div>
+            <a href="#directorio" class="muted" style="font-size:0.86rem;text-decoration:underline;">Ver canales activos abajo ↓</a>
           </div>
 
-          <div id="redeemTargetBar" class="redeem-target-bar hidden">
-            <label for="redeemTargetSelect"><strong>Elige cuál de tus fichas impulsar al canjear:</strong></label>
-            <select id="redeemTargetSelect" aria-label="Ficha destino para tus canjes"></select>
-          </div>
-
-          <div class="rates-strip" aria-label="Valor de cada acción en puntos">
-            <div class="rate-pill-card">
-              <strong>2 pts = 1 Vista</strong>
-              <span>Retención verificada (15s+)</span>
-            </div>
-            <div class="rate-pill-card">
-              <strong>3 pts = 1 Like</strong>
-              <span>Me gusta verificado</span>
-            </div>
-            <div class="rate-pill-card">
-              <strong>5 pts = 1 Comentario</strong>
-              <span>Comentario real (+3 palabras)</span>
-            </div>
-            <div class="rate-pill-card is-priority">
-              <strong>10 pts = 1 Suscriptor</strong>
-              <span>Base de referencia VIP y packs</span>
-            </div>
-          </div>
-
-          <div class="packages-header">
-            <div>
-              <h3>Planes de Impulso en USDT (Exclusivo Red BEP-20 · BNB Smart Chain)</h3>
-              <p class="muted">El usuario cubre la comisión de red BEP-20 (+0.29 USDT aprox.) para que lleguen exactamente <strong>20, 50, 100 o 200 USDT netos</strong> y el pago se apruebe automáticamente.</p>
-            </div>
-          </div>
-
-          <div class="packages-grid">
-            <article class="pack-card">
-              <div class="pack-top">
-                <span class="pack-price">20 USDT</span>
-                <span class="badge">Neto · Inicial</span>
+          <div class="growth-priority-grid">
+            <!-- Tarjeta 1: 20 puntos y ficha gratis -->
+            <article class="priority-card is-featured">
+              <div>
+                <div class="priority-card-top">
+                  <span class="badge badge-founder">+20 pts</span>
+                  <span class="muted" style="font-size:0.78rem;">Paso esencial</span>
+                </div>
+                <h3>Gana tus 20 puntos propios y sube tu ficha gratis</h3>
+                <p>
+                  Interactúa en la vitrina de abajo (ver 15s, like, comentario o suscripción) y usa tus puntos al crear tu ficha para recibir apoyo real.
+                </p>
               </div>
-              <div class="pack-pts">500 puntos</div>
-              <ul class="pack-eq-list">
-                <li>Base: <strong>50 suscriptores</strong> (10 pts c/u)</li>
-                <li>O 100 comentarios / 166 likes / 250 vistas</li>
-                <li>Total con comisión BEP-20: <strong>20.29 USDT</strong> (llegan <strong>20.00 USDT netos</strong>)</li>
-              </ul>
-              <div class="pack-rule-note">Ventana de 30 min si hay +10 fichas activas; sin consumo se retira con reembolso.</div>
-              <button type="button" class="btn btn-pay-pack" data-pack-id="pack-20" data-usdt="20" data-fee="0.29" data-total-send="20.29" data-min-net="19.95" data-pts="500" data-subs="50" data-vip="false">
-                Pagar
-              </button>
+              <div class="priority-card-actions">
+                <button id="btnHeroJoin" type="button" class="btn btn-primary">
+                  + Subir mi Ficha Gratis
+                </button>
+              </div>
             </article>
 
-            <article class="pack-card">
-              <div class="pack-top">
-                <span class="pack-price">50 USDT</span>
-                <span class="badge">Neto · Impulso</span>
+            <!-- Tarjeta 2: Invita amigos -->
+            <article class="priority-card">
+              <div>
+                <div class="priority-card-top">
+                  <span class="badge badge-collab">+20 pts x2</span>
+                  <span class="muted" style="font-size:0.78rem;">Bono doble</span>
+                </div>
+                <h3>Invita amigos y ganan 20 puntos los dos</h3>
+                <p>
+                  Comparte tu enlace. Al completar tus invitados sus 20 puntos propios en la vitrina, ambos liberan +20 pts automáticamente.
+                </p>
               </div>
-              <div class="pack-pts">1.250 puntos</div>
-              <ul class="pack-eq-list">
-                <li>Base: <strong>125 suscriptores</strong> (10 pts c/u)</li>
-                <li>O 250 comentarios / 416 likes / 625 vistas</li>
-                <li>Total con comisión BEP-20: <strong>50.29 USDT</strong> (llegan <strong>50.00 USDT netos</strong>)</li>
-              </ul>
-              <div class="pack-rule-note">Ventana de 30 min si hay +10 fichas activas; solo descuenta lo consumido.</div>
-              <button type="button" class="btn btn-pay-pack" data-pack-id="pack-50" data-usdt="50" data-fee="0.29" data-total-send="50.29" data-min-net="49.95" data-pts="1250" data-subs="125" data-vip="false">
-                Pagar
-              </button>
+              <div class="priority-card-actions">
+                <div class="invite-input-group">
+                  <input
+                    type="text"
+                    id="myHandleInput"
+                    placeholder="Tu @usuario"
+                    aria-label="Tu usuario de YouTube para generar enlace"
+                  />
+                  <button id="btnGenerateRefLink" type="button" class="btn btn-primary">
+                    Copiar Link
+                  </button>
+                </div>
+                <div id="generatedLinkPreview" class="generated-link-box hidden"></div>
+                <span id="copyFeedback" class="copy-feedback" aria-live="polite"></span>
+              </div>
             </article>
 
-            <article class="pack-card">
-              <div class="pack-top">
-                <span class="pack-price">100 USDT</span>
-                <span class="badge">Neto · Pro</span>
+            <!-- Tarjeta 3: Socio 30% -->
+            <article id="socios-marketing" class="priority-card is-partner">
+              <div>
+                <div class="priority-card-top">
+                  <span class="badge badge-vip">30% socio</span>
+                  <span class="muted" style="font-size:0.78rem;">Comisión USDT</span>
+                </div>
+                <h3>Socio y programa de afiliados: gana el 30%</h3>
+                <p id="publicPartnerSlotDesc">
+                  Gana <strong>30% en USDT BEP-20</strong> por cada paquete que compren tus referidos (retiros desde 20 USDT). Cupos limitados.
+                </p>
+                <p id="publicPartnerFullBanner" class="muted hidden" style="margin-top:0.35rem;color:#fde68a;font-size:0.8rem;">
+                  Sin cupos activos ahora mismo; puedes entrar a lista de espera.
+                </p>
               </div>
-              <div class="pack-pts">2.500 puntos</div>
-              <ul class="pack-eq-list">
-                <li>Base: <strong>250 suscriptores</strong> (10 pts c/u)</li>
-                <li>O 500 comentarios / 833 likes / 1.250 vistas</li>
-                <li>Total con comisión BEP-20: <strong>100.29 USDT</strong> (llegan <strong>100.00 USDT netos</strong>)</li>
-              </ul>
-              <div class="pack-rule-note">Ventana de 30 min si hay +10 fichas activas; si no consume se devuelve el 100%.</div>
-              <button type="button" class="btn btn-pay-pack" data-pack-id="pack-100" data-usdt="100" data-fee="0.29" data-total-send="100.29" data-min-net="99.95" data-pts="2500" data-subs="250" data-vip="false">
-                Pagar
-              </button>
-            </article>
-
-            <article class="pack-card pack-card-vip">
-              <div class="pack-top">
-                <span class="pack-price">200 USDT</span>
-                <span class="badge badge-vip">VIP · Neto Máx.</span>
+              <div class="priority-card-actions">
+                <button id="btnPublicPartnerApply" type="button" class="btn btn-primary btn-partner-cta" style="width:100%;">
+                  🔥 Ser Socio (Ganar 30% USDT)
+                </button>
+                <button id="btnPublicOpenPartnerPanel" type="button" class="btn btn-secondary hidden" style="width:100%;">
+                  Abrir mi Panel de Socio ↗
+                </button>
               </div>
-              <div class="pack-pts">5.000 puntos</div>
-              <ul class="pack-eq-list">
-                <li>Base: <strong>500 suscriptores</strong> (10 pts c/u)</li>
-                <li>O 1.000 comentarios / 1.666 likes / 2.500 vistas</li>
-                <li>Total con comisión BEP-20: <strong>200.29 USDT</strong> (llegan <strong>200.00 USDT netos</strong>)</li>
-              </ul>
-              <div class="pack-rule-note">Único nivel exento de 30 min y rotación: permanece arriba hasta cumplir su meta.</div>
-              <button type="button" class="btn btn-pay-pack" data-pack-id="pack-200" data-usdt="200" data-fee="0.29" data-total-send="200.29" data-min-net="199.95" data-pts="5000" data-subs="500" data-vip="true">
-                Pagar
-              </button>
             </article>
           </div>
-
-          <div class="queue-rules-summary">
-            <div><strong>Reglas de Permanencia y Cola (Umbral de 10 fichas):</strong></div>
-            <div>• <strong>10 o menos fichas activas:</strong> permanecen visibles e indefinidas hasta cumplir sus objetivos.</div>
-            <div>• <strong>Más de 10 fichas (11, 12, 20+):</strong> rotación FIFO por bloques de 10 turnos con límite de <strong>30 minutos</strong> para planes de hasta 100 USDT. Si vence sin completarse, descuenta solo los puntos consumidos; si consumió 0 pts se retira para republicar con tu saldo.</div>
-            <div>• <strong>Privilegio VIP (200 USDT):</strong> exento del límite de 30 min y expulsión por rotación; permanece prioritario arriba hasta cumplir su meta.</div>
-          </div>
-
-          <!-- Canje con puntos acumulados -->
-          <div class="custom-redeem-card">
-            <div>
-              <h3>Canjear tus Puntos Disponibles</h3>
-              <p class="muted">Aplica tus puntos a cualquiera de tus fichas publicadas.</p>
-            </div>
-            <form id="customRedeemForm" class="custom-redeem-controls">
-              <select id="customRedeemType" aria-label="Tipo de apoyo a canjear">
-                <option value="2|Vistas Reales">Vistas (2 pts c/u)</option>
-                <option value="3|Likes Reales">Likes (3 pts c/u)</option>
-                <option value="5|Comentarios Reales">Comentarios (5 pts c/u)</option>
-                <option value="10|Suscriptores Afines">Suscriptores (10 pts c/u)</option>
-              </select>
-              <input id="customRedeemQty" type="number" min="1" max="5000" value="5" aria-label="Cantidad deseada" />
-              <div class="custom-cost-preview">
-                Total: <strong id="customRedeemTotal">10 pts</strong>
-              </div>
-              <button type="submit" id="btnCustomRedeem" class="btn btn-secondary">Canjear</button>
-            </form>
-          </div>
-
-          <div id="redeemFeedback" class="redeem-feedback hidden" aria-live="polite"></div>
         </div>
       </section>
 
-      <!-- Vitrina de Acciones y Canales (Incluye @JeydedMusic como tarea/opción) -->
+      <!-- BLOQUE 2: VITRINA DE FICHAS (ACCIONES Y CANALES) -->
       <section id="directorio" class="section">
         <div class="container">
           <div class="directory-header">
             <div>
+              <span class="pill">Bloque 2 · Apoya y Suma Puntos</span>
               <h2>Vitrina de Acciones y Canales</h2>
               <p class="muted">
-                Completa acciones verificadas en <strong>@JeydedMusic</strong> (Suscribir +20 pts, Like +4, Comentar +6, Ver +4) o apoya a cualquier creador de la vitrina para reunir tus 20 puntos propios y habilitar tu ficha.
+                Elige cualquier ficha activa, mira 15s o deja un apoyo real y suma puntos al instante.
               </p>
               <p id="queueModeNotice" class="queue-mode-notice"></p>
             </div>
@@ -400,7 +330,7 @@
             <div>
               <h3>🚀 ¡Gana tus 20 puntos propios y sube tu ficha gratis!</h3>
               <p class="muted">
-                Interactúa con <strong>@JeydedMusic</strong> arriba en la vitrina (suscripción +20 pts, like, comentario o vista) para alcanzar tus 20 puntos propios y desbloquear la publicación de tu canal.
+                Completa acciones arriba en la vitrina para reunir tus 20 puntos propios y habilitar la publicación de tu canal.
               </p>
             </div>
             <button id="btnFirstMemberJoin" type="button" class="btn btn-primary">
@@ -422,72 +352,119 @@
         </div>
       </section>
 
-      <!-- Playbook & Referidos para Usuarios -->
-      <section id="crecimiento" class="section section-alt">
-        <div class="container scale-grid">
-          <div class="scale-cards">
-            <article class="step-card">
-              <div class="step-num">1</div>
-              <h3>Bono Bloqueado (+20 pts)</h3>
-              <p>Quien entra por enlace de referido recibe 20 puntos bloqueados que se liberan al generar 20 puntos propios en la vitrina.</p>
-            </article>
-            <article class="step-card">
-              <div class="step-num">2</div>
-              <h3>Liberación Doble</h3>
-              <p>Al completar los 20 puntos propios, se liberan sus 20 pts y quien lo invitó también recibe 20 pts de recompensa.</p>
-            </article>
-            <article class="step-card">
-              <div class="step-num">3</div>
-              <h3>Cola VIP y FIFO</h3>
-              <p>Posición en tiempo real, bloques de 10 con límite de 30m en saturación y permanencia VIP 200 USDT sin límite.</p>
-            </article>
-          </div>
-
-          <aside class="invite-generator-card">
-            <h3>Invita Amigos y Libera +20 pts</h3>
-            <p class="muted">
-              Comparte tu enlace <code>?ref=@tuusuario</code>. Cuando tu invitado sume sus 20 puntos propios en la vitrina, ambos desbloquean +20 pts.
-            </p>
-            <div class="invite-input-group">
-              <input
-                type="text"
-                id="myHandleInput"
-                placeholder="Tu @usuario (ej. @tucanal)"
-                aria-label="Tu usuario de YouTube para generar enlace"
-              />
-              <button id="btnGenerateRefLink" type="button" class="btn btn-primary">
-                Copiar Link
-              </button>
-            </div>
-            <div id="generatedLinkPreview" class="generated-link-box hidden"></div>
-            <span id="copyFeedback" class="copy-feedback" aria-live="polite"></span>
-          </aside>
-        </div>
-      </section>
-
-      <!-- Entrada Pública al Programa de Socios de Marketing (Sin exponer métricas privadas) -->
-      <section id="socios-marketing" class="section">
+      <!-- BLOQUE 3 (PARTE INFERIOR): EQUIVALENCIAS Y COMPRA DE PAQUETES -->
+      <section id="canjes" class="section section-alt">
         <div class="container">
-          <div class="first-members-banner" style="border-style:solid;border-color:var(--border);">
+          <div class="exchange-header">
             <div>
-              <span class="badge badge-vip">Programa de Socios de Marketing · 30% USDT</span>
-              <h3 style="margin:0.5rem 0 0.25rem;">Socios de Marketing y Afiliados</h3>
-              <p id="publicPartnerSlotDesc" class="muted">
-                Cupo inicial limitado a <strong>2 socios activos</strong> (0/2 ocupados). Comisión del 30% sobre pagos referidos y retiros semanales en USDT BEP-20 (mínimo 20 USDT). Los socios activos cuentan con panel privado de métricas, logotipos descargables y guiones.
+              <span class="pill">Bloque 3 · Opcional para Acelerar</span>
+              <h2>Equivalencias de Puntos y Paquetes USDT</h2>
+              <p class="muted">
+                Tus puntos se canjean directamente al momento de <strong>crear tu ficha</strong>. Si prefieres avanzar más rápido sin esperar, recarga saldo en <strong>USDT (Red BEP-20)</strong>.
               </p>
-              <p id="publicPartnerFullBanner" class="muted hidden" style="margin-top:0.4rem;color:#fde68a;">
-                Por los momentos no hay cupos disponibles para socios. Pronto se estarán habilitando nuevos cupos.
-              </p>
-            </div>
-            <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
-              <button id="btnPublicPartnerApply" type="button" class="btn btn-primary btn-partner-cta">
-                🔥 Programa de Socios · Ver Beneficios
-              </button>
-              <button id="btnPublicOpenPartnerPanel" type="button" class="btn btn-secondary hidden">
-                Abrir mi Panel de Socio ↗
-              </button>
             </div>
           </div>
+
+          <div class="rates-strip" aria-label="Valor de cada acción en puntos">
+            <div class="rate-pill-card">
+              <strong>2 pts = 1 Vista</strong>
+              <span>Retención verificada (15s+)</span>
+            </div>
+            <div class="rate-pill-card">
+              <strong>3 pts = 1 Like</strong>
+              <span>Me gusta verificado</span>
+            </div>
+            <div class="rate-pill-card">
+              <strong>5 pts = 1 Comentario</strong>
+              <span>Comentario real (+3 palabras)</span>
+            </div>
+            <div class="rate-pill-card is-priority">
+              <strong>10 pts = 1 Suscriptor</strong>
+              <span>Base de referencia VIP y packs</span>
+            </div>
+          </div>
+
+          <div class="packages-header">
+            <div>
+              <h3>Paquetes de Puntos en USDT (Solo Red BEP-20 · BNB Smart Chain)</h3>
+              <p class="muted">Incluyen cálculo transparente de comisión BEP-20 (+0.29 USDT aprox.) para recibir netos <strong>20, 50, 100 o 200 USDT</strong> y acreditar tus puntos al validar tu TX Hash.</p>
+            </div>
+          </div>
+
+          <div class="packages-grid">
+            <article class="pack-card">
+              <div class="pack-top">
+                <span class="pack-price">20 USDT</span>
+                <span class="badge">Inicial</span>
+              </div>
+              <div class="pack-pts">500 puntos</div>
+              <ul class="pack-eq-list">
+                <li>Base: <strong>50 suscriptores</strong> (10 pts c/u)</li>
+                <li>O 100 comentarios / 166 likes / 250 vistas</li>
+                <li>Total a enviar BEP-20: <strong>20.29 USDT</strong></li>
+              </ul>
+              <button type="button" class="btn btn-pay-pack" data-pack-id="pack-20" data-usdt="20" data-fee="0.29" data-total-send="20.29" data-min-net="19.95" data-pts="500" data-subs="50" data-vip="false">
+                Pagar
+              </button>
+            </article>
+
+            <article class="pack-card">
+              <div class="pack-top">
+                <span class="pack-price">50 USDT</span>
+                <span class="badge">Impulso</span>
+              </div>
+              <div class="pack-pts">1.250 puntos</div>
+              <ul class="pack-eq-list">
+                <li>Base: <strong>125 suscriptores</strong> (10 pts c/u)</li>
+                <li>O 250 comentarios / 416 likes / 625 vistas</li>
+                <li>Total a enviar BEP-20: <strong>50.29 USDT</strong></li>
+              </ul>
+              <button type="button" class="btn btn-pay-pack" data-pack-id="pack-50" data-usdt="50" data-fee="0.29" data-total-send="50.29" data-min-net="49.95" data-pts="1250" data-subs="125" data-vip="false">
+                Pagar
+              </button>
+            </article>
+
+            <article class="pack-card">
+              <div class="pack-top">
+                <span class="pack-price">100 USDT</span>
+                <span class="badge">Pro</span>
+              </div>
+              <div class="pack-pts">2.500 puntos</div>
+              <ul class="pack-eq-list">
+                <li>Base: <strong>250 suscriptores</strong> (10 pts c/u)</li>
+                <li>O 500 comentarios / 833 likes / 1.250 vistas</li>
+                <li>Total a enviar BEP-20: <strong>100.29 USDT</strong></li>
+              </ul>
+              <button type="button" class="btn btn-pay-pack" data-pack-id="pack-100" data-usdt="100" data-fee="0.29" data-total-send="100.29" data-min-net="99.95" data-pts="2500" data-subs="250" data-vip="false">
+                Pagar
+              </button>
+            </article>
+
+            <article class="pack-card pack-card-vip">
+              <div class="pack-top">
+                <span class="pack-price">200 USDT</span>
+                <span class="badge badge-vip">VIP Prioritario</span>
+              </div>
+              <div class="pack-pts">5.000 puntos</div>
+              <ul class="pack-eq-list">
+                <li>Base: <strong>500 suscriptores</strong> (10 pts c/u)</li>
+                <li>O 1.000 comentarios / 1.666 likes / 2.500 vistas</li>
+                <li>Total a enviar BEP-20: <strong>200.29 USDT</strong></li>
+              </ul>
+              <button type="button" class="btn btn-pay-pack" data-pack-id="pack-200" data-usdt="200" data-fee="0.29" data-total-send="200.29" data-min-net="199.95" data-pts="5000" data-subs="500" data-vip="true">
+                Pagar
+              </button>
+            </article>
+          </div>
+
+          <details class="compact-rules-details">
+            <summary>Ver reglas de permanencia en cola y rotación VIP (clic para expandir)</summary>
+            <div style="margin-top:0.65rem;display:grid;gap:0.35rem;">
+              <div>• <strong>10 o menos fichas activas:</strong> permanecen visibles e indefinidas hasta cumplir sus objetivos.</div>
+              <div>• <strong>Más de 10 fichas:</strong> rotación FIFO por bloques de 10 turnos con límite de <strong>30 minutos</strong> para planes de hasta 100 USDT (solo descuenta lo consumido; si consume 0 pts se reembolsa para republicar).</div>
+              <div>• <strong>Privilegio VIP (200 USDT):</strong> exento del límite de 30 min y rotación; permanece prioritario arriba hasta completar su meta.</div>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -1237,7 +1214,7 @@
 
         <div class="form-redeem-box">
           <div class="form-redeem-top">
-            <label for="fRedeemPoints">¿Cuántos puntos quieres aplicar a este video?</label>
+            <label for="fRedeemPoints">Canje de Puntos al Crear Ficha</label>
             <span id="formWalletBalance" class="badge badge-collab">Disponibles: 0 pts</span>
           </div>
           <div class="form-redeem-input-row">
@@ -1252,6 +1229,13 @@
           </div>
           <div id="fRedeemEquivalence" class="form-eq-preview" aria-live="polite">
             20 puntos equivalen a <strong>10 Vistas Reales</strong>.
+          </div>
+          <div id="formZeroPointsNotice" class="form-zero-pts-alert hidden">
+            <div><strong>No tienes puntos disponibles (0 pts) para canjear en esta ficha.</strong> Primero gana puntos gratis apoyando canales arriba o recarga con un paquete abajo.</div>
+            <div class="form-zero-pts-actions">
+              <button id="btnGoEarnFreeFromModal" type="button" class="btn btn-primary btn-sm">↑ Ganar Puntos Gratis</button>
+              <button id="btnGoBuyPackFromModal" type="button" class="btn btn-secondary btn-sm">↓ Comprar Paquete USDT</button>
+            </div>
           </div>
         </div>
 
