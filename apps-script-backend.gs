@@ -22,10 +22,10 @@ const HIGH_TRAFFIC_THRESHOLD = 10; // Activa límite de 30 min solo cuando hay >
 const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
 
 const PACKAGES_MAP = {
-  "pack-20": { usdt: 20, points: 500, vip: false },
-  "pack-50": { usdt: 50, points: 1250, vip: false },
-  "pack-100": { usdt: 100, points: 2500, vip: false },
-  "pack-200": { usdt: 200, points: 5000, vip: true }
+  "pack-20": { usdt: 20, minNet: 18.5, points: 500, vip: false },
+  "pack-50": { usdt: 50, minNet: 48.5, points: 1250, vip: false },
+  "pack-100": { usdt: 100, minNet: 98.5, points: 2500, vip: false },
+  "pack-200": { usdt: 200, minNet: 198.5, points: 5000, vip: true }
 };
 
 const HEADERS = [
@@ -71,7 +71,11 @@ const WALLET_HEADERS = [
   "TotalGanados",
   "TotalCanjeados",
   "UpdatedAt",
-  "HasVip200"
+  "HasVip200",
+  "OwnEarnedPoints",
+  "LockedPoints",
+  "ReferredBy",
+  "BonusUnlocked"
 ];
 
 const PAYMENT_HEADERS = [
@@ -84,14 +88,15 @@ const PAYMENT_HEADERS = [
   "Metodo",
   "TxHash",
   "ReferredBy",
-  "Estado"
+  "Estado",
+  "NetReceivedUSDT"
 ];
 
 const AFFILIATE_HEADERS = [
   "Handle",
   "Nombre",
   "Bep20Wallet",
-  "BinancePayID",
+  "Reserved",
   "Estado",
   "Registros",
   "Pagos",
@@ -99,7 +104,12 @@ const AFFILIATE_HEADERS = [
   "SaldoUSDT",
   "CreatedAt",
   "LastActivityAt",
-  "PayoutRequestedAt"
+  "PayoutRequestedAt",
+  "InProcessCount",
+  "CompletedCount",
+  "PointsGenerated",
+  "PaidTotalUsdt",
+  "LastPaidAt"
 ];
 
 function getPaymentsSheet() {
@@ -158,7 +168,7 @@ function hasVip200Flag(handle, channelId) {
   return Boolean(found && String(found.row[6] || "").toLowerCase() === "si");
 }
 
-function verifyBep20UsdtTxOnChain(txHash, expectedUsdt) {
+function verifyBep20UsdtTxOnChain(txHash, minNetUsdt) {
   if (!/^0x[a-fA-F0-9]{64}$/.test(String(txHash || ""))) {
     return { ok: false, error: "Formato de hash BEP-20 inválido." };
   }
@@ -197,19 +207,48 @@ function verifyBep20UsdtTxOnChain(txHash, expectedUsdt) {
       String(topics[0] || "").toLowerCase() === transferTopic &&
       String(topics[2] || "").toLowerCase().replace(/^0x/, "") === targetWalletHex
     ) {
-      // USDT en BEP-20 usa 18 decimales
+      // USDT en BEP-20 usa 18 decimales; acepta tolerancia por comisión descontada por la red
       const rawWei = parseInt(String(log.data || "0x0"), 16);
       const amountUsdt = rawWei / 1e18;
-      if (amountUsdt + 0.05 >= Number(expectedUsdt || 0)) {
+      if (amountUsdt >= Number(minNetUsdt || 0)) {
         return { ok: true, amountUsdt: amountUsdt };
       }
       return {
         ok: false,
-        error: "El monto recibido (" + amountUsdt.toFixed(2) + " USDT) es menor al del paquete (" + expectedUsdt + " USDT)."
+        error: "El monto neto recibido (" + amountUsdt.toFixed(2) + " USDT) es inferior al mínimo aceptado con comisión (" + Number(minNetUsdt || 0).toFixed(2) + " USDT)."
       };
     }
   }
   return { ok: false, error: "La transacción no corresponde a un envío USDT BEP-20 hacia " + BEP20_RECEIVE_WALLET };
+}
+
+function getPartnerRowObj(handle) {
+  const clean = normalizeHandle(handle);
+  if (!clean) return null;
+  const aRows = getAffiliatesSheet().getDataRange().getValues();
+  for (let i = 1; i < aRows.length; i++) {
+    if (normalizeHandle(aRows[i][0]) === clean) {
+      return {
+        handle: String(aRows[i][0]),
+        name: String(aRows[i][1]),
+        bep20Wallet: String(aRows[i][2]),
+        status: String(aRows[i][4]),
+        registrations: Number(aRows[i][5] || 0),
+        paidCount: Number(aRows[i][6] || 0),
+        volumeUsdt: Number(aRows[i][7] || 0),
+        balanceUsdt: Number(aRows[i][8] || 0),
+        createdAt: String(aRows[i][9] || ""),
+        lastActivityAt: String(aRows[i][10] || ""),
+        payoutRequestedAt: String(aRows[i][11] || ""),
+        inProcessCount: Number(aRows[i][12] || 0),
+        completedCount: Number(aRows[i][13] || 0),
+        pointsGenerated: Number(aRows[i][14] || 0),
+        paidTotalUsdt: Number(aRows[i][15] || 0),
+        lastPaidAt: String(aRows[i][16] || "")
+      };
+    }
+  }
+  return null;
 }
 
 function pruneInactiveAffiliatesServer() {
@@ -817,10 +856,23 @@ function doPost(e) {
         return jsonResponse({ ok: false, error: "Identidad no provista" });
       }
       const hasWallet = Boolean(findWalletRow(effectiveHandle, chId));
-      const balance = getWalletBalance(effectiveHandle, chId);
+      const foundRow = findWalletRow(effectiveHandle, chId);
+      const balance = foundRow ? Number(foundRow.row[2] || 0) : 0;
+      const ownEarnedPoints = foundRow ? Number(foundRow.row[7] || foundRow.row[3] || 0) : 0;
+      const lockedPoints = foundRow ? Number(foundRow.row[8] || 0) : 0;
       const hasVip200 = hasVip200Flag(effectiveHandle, chId);
       const subVerified = isFounderSubRecorded(effectiveHandle);
-      return jsonResponse({ ok: true, balance: balance, hasWallet: hasWallet, hasVip200: hasVip200, founderSubVerified: subVerified });
+      const partnerRecord = getPartnerRowObj(effectiveHandle);
+      return jsonResponse({
+        ok: true,
+        balance: balance,
+        hasWallet: hasWallet,
+        ownEarnedPoints: ownEarnedPoints,
+        lockedPoints: lockedPoints,
+        hasVip200: hasVip200,
+        founderSubVerified: subVerified,
+        partnerRecord: partnerRecord
+      });
     }
 
     if (action === "verify_view") {
@@ -971,31 +1023,14 @@ function doPost(e) {
         return jsonResponse({ ok: false, error: "Campos requeridos incompletos" });
       }
       const isFounderSubmission = handleClean === normalizeHandle(FOUNDER_HANDLE);
-      if (!isFounderSubmission && !isFounderSubRecorded(handleClean)) {
-        let verifiedNow = false;
-        if (accessToken) {
-          const founderChId = getFounderChannelId(accessToken);
-          const subCheck = founderChId ? verifySubscriptionReal(c.handle, founderChId, accessToken) : { ok: false };
-          if (subCheck.ok) {
-            getVerifySheet().appendRow([
-              new Date().toISOString(),
-              "@" + handleClean,
-              subCheck.channelId,
-              "FOUNDER_SUB",
-              founderChId,
-              subCheck.method,
-              20
-            ]);
-            creditWallet("@" + handleClean, subCheck.channelId, 20);
-            verifiedNow = true;
-          }
-        }
-        if (!verifiedNow) {
-          return jsonResponse({
-            ok: false,
-            error: "Suscripción a " + FOUNDER_HANDLE + " no verificada en YouTube API. Verifica tu suscripción primero."
-          });
-        }
+      const creatorWalletRow = findWalletRow("@" + handleClean, "");
+      const serverOwnPoints = creatorWalletRow ? Number(creatorWalletRow.row[7] || creatorWalletRow.row[3] || 0) : 0;
+      const clientOwnPoints = Number(c.effortPoints || 0);
+      if (!isFounderSubmission && Math.max(serverOwnPoints, clientOwnPoints) < 20 && !isFounderSubRecorded(handleClean)) {
+        return jsonResponse({
+          ok: false,
+          error: "Reúne primero 20 puntos propios en la vitrina para habilitar tu ficha."
+        });
       }
 
       const rows = sheet.getDataRange().getValues();
@@ -1225,42 +1260,34 @@ function doPost(e) {
       return jsonResponse({ ok: false, error: "Ficha no encontrada en la hoja" });
     }
 
-    if (action === "verify_payment" || action === "webhook_binance_pay") {
+    if (action === "verify_payment") {
       const packId = String(payload.packId || "pack-20").trim();
-      const pack = PACKAGES_MAP[packId] || { usdt: Number(payload.usdt || 0), points: Number(payload.points || 0), vip: Boolean(payload.vip) };
+      const pack = PACKAGES_MAP[packId] || {
+        usdt: Number(payload.usdt || 0),
+        minNet: Number(payload.minNetUsdt || Math.max(1, Number(payload.usdt || 0) - 1.5)),
+        points: Number(payload.points || 0),
+        vip: Boolean(payload.vip)
+      };
       const orderId = String(payload.orderId || ("ORD-" + Date.now())).trim();
-      const txHash = String(payload.txHash || payload.bizId || "").trim();
-      const method = action === "webhook_binance_pay" ? "BINANCE_PAY_WEBHOOK" : String(payload.method || "BEP20");
+      const txHash = String(payload.txHash || "").trim();
       const targetHandle = "@" + normalizeHandle(payload.handle || "");
       const referredBy = String(payload.referredBy || "").trim();
       if (!targetHandle || targetHandle === "@" || !txHash || pack.usdt <= 0 || pack.points <= 0) {
-        return jsonResponse({ ok: false, error: "Datos de pago incompletos." });
+        return jsonResponse({ ok: false, error: "Datos de pago BEP-20 incompletos." });
       }
 
       const pSheet = getPaymentsSheet();
       const pRows = pSheet.getDataRange().getValues();
       for (let i = 1; i < pRows.length; i++) {
         if (String(pRows[i][7] || "").toLowerCase() === txHash.toLowerCase()) {
-          return jsonResponse({ ok: false, error: "Esta transacción ya fue procesada anteriormente." });
+          return jsonResponse({ ok: false, error: "Esta transacción BEP-20 ya fue procesada anteriormente." });
         }
       }
 
-      if (method === "BEP20") {
-        const chainRes = verifyBep20UsdtTxOnChain(txHash, pack.usdt);
-        if (!chainRes.ok) {
-          return jsonResponse({ ok: false, approved: false, error: chainRes.error });
-        }
-      } else if (action === "webhook_binance_pay") {
-        const expectedSecret = PropertiesService.getScriptProperties().getProperty("BINANCE_WEBHOOK_SECRET") || "";
-        if (expectedSecret && String(payload.webhookSecret || "") !== expectedSecret) {
-          return jsonResponse({ ok: false, error: "Firma de webhook inválida." });
-        }
-      } else {
-        return jsonResponse({
-          ok: false,
-          approved: false,
-          error: "Esperando confirmación del webhook de Binance Pay para la orden " + orderId + ". Usa Red BEP-20 con hash 0x... para validación en cadena instantánea."
-        });
+      const minNetAccepted = Number(payload.minNetUsdt || pack.minNet || Math.max(1, pack.usdt - 1.5));
+      const chainRes = verifyBep20UsdtTxOnChain(txHash, minNetAccepted);
+      if (!chainRes.ok) {
+        return jsonResponse({ ok: false, approved: false, error: chainRes.error });
       }
 
       const newBal = creditWallet(targetHandle, "", pack.points);
@@ -1274,16 +1301,18 @@ function doPost(e) {
         packId,
         pack.usdt,
         pack.points,
-        method,
+        "BEP-20",
         txHash,
         referredBy,
-        "Pago aprobado"
+        "Pago aprobado",
+        chainRes.amountUsdt
       ]);
 
       return jsonResponse({
         ok: true,
         approved: true,
         status: "Pago aprobado",
+        amountUsdt: chainRes.amountUsdt,
         balance: newBal,
         hasVip200: Boolean(pack.vip)
       });
@@ -1294,18 +1323,18 @@ function doPost(e) {
       const txHash = String(payload.txHash || "").trim();
       const pRows = getPaymentsSheet().getDataRange().getValues();
       for (let i = 1; i < pRows.length; i++) {
-        if ((orderId && String(pRows[i][1]) === orderId) || (txHash && String(pRows[i][7]) === txHash)) {
+        if ((orderId && String(pRows[i][1]) === orderId) || (txHash && String(pRows[i][7]).toLowerCase() === txHash.toLowerCase())) {
           const handle = String(pRows[i][2] || "");
           return jsonResponse({
             ok: true,
             approved: String(pRows[i][9]) === "Pago aprobado",
             txHash: String(pRows[i][7]),
-            method: String(pRows[i][6]),
+            amountUsdt: Number(pRows[i][10] || pRows[i][4] || 0),
             balance: getWalletBalance(handle, "")
           });
         }
       }
-      return jsonResponse({ ok: true, approved: false, message: "Orden aún pendiente en webhook." });
+      return jsonResponse({ ok: true, approved: false, message: "Orden aún pendiente en red BEP-20. Pega tu hash 0x... para validación instantánea." });
     }
 
     if (action === "register_affiliate") {
@@ -1313,7 +1342,6 @@ function doPost(e) {
       const name = String(payload.name || "").trim();
       const handle = "@" + normalizeHandle(payload.handle || "");
       const bep20 = String(payload.bep20Wallet || "").trim();
-      const binancePayId = String(payload.binancePayId || "").trim();
       if (!name || handle === "@" || !/^0x[a-fA-F0-9]{40}$/.test(bep20)) {
         return jsonResponse({ ok: false, error: "Datos de socio o billetera BEP-20 inválidos." });
       }
@@ -1326,15 +1354,15 @@ function doPost(e) {
           activeCount++;
         }
         if (normalizeHandle(aRows[i][0]) === normalizeHandle(handle)) {
-          return jsonResponse({ ok: false, error: "Este usuario ya está registrado en el programa." });
+          return jsonResponse({ ok: false, error: "Este usuario ya envió una solicitud o ya es socio." });
         }
       }
       if (activeCount >= cap) {
-        return jsonResponse({ ok: false, error: "Cupo de socios completo (" + activeCount + "/" + cap + ")." });
+        return jsonResponse({ ok: false, error: "Por los momentos no hay cupos disponibles (" + activeCount + "/" + cap + "). Pronto se estarán habilitando." });
       }
       const nowIso = new Date().toISOString();
-      aSheet.appendRow([handle, name, bep20, binancePayId, "active", 0, 0, 0, 0, nowIso, nowIso, ""]);
-      return jsonResponse({ ok: true, cap: cap, activeCount: activeCount + 1 });
+      aSheet.appendRow([handle, name, bep20, "", "pending", 0, 0, 0, 0, nowIso, nowIso, "", 0, 0, 0, 0, ""]);
+      return jsonResponse({ ok: true, status: "pending", cap: cap, activeCount: activeCount });
     }
 
     if (action === "update_affiliate_binance") {
@@ -1344,7 +1372,6 @@ function doPost(e) {
       for (let i = 1; i < aRows.length; i++) {
         if (normalizeHandle(aRows[i][0]) === handle) {
           aSheet.getRange(i + 1, 3).setValue(String(payload.bep20Wallet || "").trim());
-          aSheet.getRange(i + 1, 4).setValue(String(payload.binancePayId || "").trim());
           return jsonResponse({ ok: true });
         }
       }
@@ -1378,7 +1405,6 @@ function doPost(e) {
           handle: String(aRows[i][0]),
           name: String(aRows[i][1]),
           bep20Wallet: String(aRows[i][2]),
-          binancePayId: String(aRows[i][3]),
           status: String(aRows[i][4]),
           registrations: Number(aRows[i][5] || 0),
           paidCount: Number(aRows[i][6] || 0),
@@ -1386,7 +1412,12 @@ function doPost(e) {
           balanceUsdt: Number(aRows[i][8] || 0),
           createdAt: String(aRows[i][9]),
           lastActivityAt: String(aRows[i][10]),
-          payoutRequestedAt: String(aRows[i][11] || "")
+          payoutRequestedAt: String(aRows[i][11] || ""),
+          inProcessCount: Number(aRows[i][12] || 0),
+          completedCount: Number(aRows[i][13] || 0),
+          pointsGenerated: Number(aRows[i][14] || 0),
+          paidTotalUsdt: Number(aRows[i][15] || 0),
+          lastPaidAt: String(aRows[i][16] || "")
         });
       }
       const pRows = getPaymentsSheet().getDataRange().getValues();
@@ -1402,10 +1433,33 @@ function doPost(e) {
           method: String(pRows[j][6]),
           txHash: String(pRows[j][7]),
           referredBy: String(pRows[j][8]),
-          status: String(pRows[j][9])
+          status: String(pRows[j][9]),
+          netReceivedUsdt: Number(pRows[j][10] || pRows[j][4] || 0)
         });
       }
       return jsonResponse({ ok: true, affiliateCap: getAffiliateCap(), affiliates: affiliates, payments: payments });
+    }
+
+    if (action === "admin_add_affiliate") {
+      if (!isAdminToken(String(payload.accessToken || ""))) {
+        return jsonResponse({ ok: false, error: "Acceso denegado." });
+      }
+      const name = String(payload.name || "").trim();
+      const handle = "@" + normalizeHandle(payload.handle || "");
+      const bep20 = String(payload.bep20Wallet || "").trim();
+      const nowIso = new Date().toISOString();
+      const aSheet = getAffiliatesSheet();
+      const aRows = aSheet.getDataRange().getValues();
+      for (let i = 1; i < aRows.length; i++) {
+        if (normalizeHandle(aRows[i][0]) === normalizeHandle(handle)) {
+          aSheet.getRange(i + 1, 2).setValue(name);
+          aSheet.getRange(i + 1, 3).setValue(bep20);
+          aSheet.getRange(i + 1, 5).setValue("active");
+          return jsonResponse({ ok: true });
+        }
+      }
+      aSheet.appendRow([handle, name, bep20, "", "active", 0, 0, 0, 0, nowIso, nowIso, "", 0, 0, 0, 0, ""]);
+      return jsonResponse({ ok: true });
     }
 
     if (action === "admin_set_affiliate_cap") {
@@ -1428,6 +1482,44 @@ function doPost(e) {
         if (normalizeHandle(aRows[i][0]) === handle) {
           aSheet.getRange(i + 1, 5).setValue(status);
           return jsonResponse({ ok: true, status: status });
+        }
+      }
+      return jsonResponse({ ok: false, error: "Socio no encontrado." });
+    }
+
+    if (action === "admin_delete_affiliate") {
+      if (!isAdminToken(String(payload.accessToken || ""))) {
+        return jsonResponse({ ok: false, error: "Acceso denegado." });
+      }
+      const handle = normalizeHandle(payload.handle || "");
+      const aSheet = getAffiliatesSheet();
+      const aRows = aSheet.getDataRange().getValues();
+      for (let i = 1; i < aRows.length; i++) {
+        if (normalizeHandle(aRows[i][0]) === handle) {
+          aSheet.deleteRow(i + 1);
+          return jsonResponse({ ok: true });
+        }
+      }
+      return jsonResponse({ ok: false, error: "Socio no encontrado." });
+    }
+
+    if (action === "admin_mark_affiliate_paid") {
+      if (!isAdminToken(String(payload.accessToken || ""))) {
+        return jsonResponse({ ok: false, error: "Acceso denegado." });
+      }
+      const handle = normalizeHandle(payload.handle || "");
+      const aSheet = getAffiliatesSheet();
+      const aRows = aSheet.getDataRange().getValues();
+      for (let i = 1; i < aRows.length; i++) {
+        if (normalizeHandle(aRows[i][0]) === handle) {
+          const bal = Number(aRows[i][8] || 0);
+          const prevPaid = Number(aRows[i][15] || 0);
+          const nowIso = new Date().toISOString();
+          aSheet.getRange(i + 1, 9).setValue(0);
+          aSheet.getRange(i + 1, 12).setValue("");
+          aSheet.getRange(i + 1, 16).setValue(prevPaid + bal);
+          aSheet.getRange(i + 1, 17).setValue(nowIso);
+          return jsonResponse({ ok: true, paidAmount: bal });
         }
       }
       return jsonResponse({ ok: false, error: "Socio no encontrado." });

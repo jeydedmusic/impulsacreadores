@@ -1,18 +1,20 @@
 :root {
-  --bg: #111215;
-  --bg-alt: #17191d;
-  --surface: #1d1f24;
-  --surface-elevated: #25282f;
-  --border: rgba(255, 255, 255, 0.09);
-  --text: #f4f4f5;
-  --muted: #a1a1aa;
-  --accent: #e11d48;
-  --accent-hover: #be123c;
-  --accent-soft: rgba(225, 29, 72, 0.14);
+  --bg: #0e0b16;
+  --bg-alt: #151122;
+  --surface: #1c162d;
+  --surface-elevated: #251e3b;
+  --border: rgba(167, 139, 250, 0.16);
+  --text: #f5f3ff;
+  --muted: #b4accf;
+  --accent: #8b5cf6;
+  --accent-hover: #7c3aed;
+  --accent-soft: rgba(139, 92, 246, 0.16);
+  --pay-red: #e11d48;
+  --pay-red-hover: #be123c;
   --gold: #eab308;
-  --gold-soft: rgba(234, 179, 8, 0.12);
-  --green: #d4d4d8;
-  --green-soft: rgba(255, 255, 255, 0.07);
+  --gold-soft: rgba(234, 179, 8, 0.14);
+  --green: #d8b4fe;
+  --green-soft: rgba(139, 92, 246, 0.14);
   --ok-text: #a7f3d0;
   --ok-bg: rgba(16, 185, 129, 0.12);
   --ok-border: rgba(16, 185, 129, 0.32);
@@ -2033,12 +2035,12 @@ code {
 
 .btn-pay-pack {
   width: 100%;
-  background: var(--accent);
+  background: var(--pay-red);
   color: #fff;
 }
 
 .btn-pay-pack:hover {
-  background: var(--accent-hover);
+  background: var(--pay-red-hover);
 }
 
 .queue-rules-summary {
@@ -2229,6 +2231,184 @@ code {
   font-weight: 700;
 }
 
+/* View Switcher & Role Navigation */
+.view-nav-bar {
+  background: var(--bg-alt);
+  border-bottom: 1px solid var(--border);
+  padding: 0.55rem 0;
+}
+
+.view-nav-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.view-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.view-tab-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.42rem 0.95rem;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.view-tab-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.view-tab-btn.is-admin-tab.active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #111;
+}
+
+/* Locked Points Progress Box */
+.unlock-progress-card {
+  width: 100%;
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.unlock-points-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.86rem;
+}
+
+.points-split-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.badge-locked-pts {
+  background: var(--gold-soft);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  color: #fde68a;
+}
+
+/* BEP-20 QR + Fee Tolerance Box */
+.bep20-pay-layout {
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  gap: 1rem;
+  align-items: center;
+}
+
+.bep20-qr-box {
+  background: #fff;
+  padding: 0.45rem;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+}
+
+.bep20-qr-box img {
+  width: 152px;
+  height: 152px;
+  object-fit: contain;
+  display: block;
+}
+
+.bep20-fee-note {
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: var(--text);
+  font-size: 0.81rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* Brand Assets & Partner Dashboard */
+.brand-assets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+}
+
+.brand-asset-card {
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.95rem;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.brand-asset-preview {
+  background: #0a0910;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem;
+  display: grid;
+  place-items: center;
+}
+
+.brand-asset-preview img {
+  max-height: 160px;
+  width: auto;
+  max-width: 100%;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.scripts-stack {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.script-template-box {
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.85rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.weekly-timer-banner {
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  color: #fde68a;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.admin-payout-alert {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: rgba(234, 179, 8, 0.16);
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  color: #fef08a;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
 .toast {
   position: fixed;
   bottom: 1.25rem;
@@ -2252,6 +2432,8 @@ code {
   .packages-grid,
   .affiliate-grid,
   .affiliate-metrics-grid,
+  .brand-assets-grid,
+  .bep20-pay-layout,
   .points-guide-bar,
   .rewards-grid,
   .rewards-grid-4,

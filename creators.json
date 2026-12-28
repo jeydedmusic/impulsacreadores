@@ -1,6 +1,6 @@
 {
   "communityName": "ImpulsaCreadores",
-  "tagline": "Red de Apoyo para Creadores de YouTube",
+  "tagline": "Comunidad Orgánica y Crecimiento Real en YouTube",
   "submitFormUrl": "",
   "creatorsApiUrl": "https://script.google.com/macros/s/AKfycbw_Pjnb8Teo78Ub7fZXZXXP93R_2YrpDfOebzlAgknK6cp15HgI4QKZbUu84UVE_6Fo/exec",
   "manifestUrl": "",
@@ -10,20 +10,24 @@
     "primaryNetwork": "BEP-20 (BNB Smart Chain)",
     "bep20Wallet": "0xbec39de5065622d420b8f301dd3d9aa94035b46b",
     "usdtContractBep20": "0x55d398326f99059ff775485246999027b3197955",
-    "binancePaySupported": true,
-    "binancePayLabel": "Binance Pay / Transferencia Interna USDT"
+    "qrImage": "assets/bep20-qr.jpg",
+    "estimatedNetworkFeeUsdt": 0.29,
+    "feeToleranceUsdt": 1.5
   },
   "packages": [
-    { "id": "pack-20", "usdt": 20, "points": 500, "subsEq": 50, "vip": false },
-    { "id": "pack-50", "usdt": 50, "points": 1250, "subsEq": 125, "vip": false },
-    { "id": "pack-100", "usdt": 100, "points": 2500, "subsEq": 250, "vip": false },
-    { "id": "pack-200", "usdt": 200, "points": 5000, "subsEq": 500, "vip": true }
+    { "id": "pack-20", "usdt": 20, "estimatedFee": 0.29, "minNetUsdt": 18.5, "points": 500, "subsEq": 50, "vip": false },
+    { "id": "pack-50", "usdt": 50, "estimatedFee": 0.29, "minNetUsdt": 48.5, "points": 1250, "subsEq": 125, "vip": false },
+    { "id": "pack-100", "usdt": 100, "estimatedFee": 0.29, "minNetUsdt": 98.5, "points": 2500, "subsEq": 250, "vip": false },
+    { "id": "pack-200", "usdt": 200, "estimatedFee": 0.29, "minNetUsdt": 198.5, "points": 5000, "subsEq": 500, "vip": true }
   ],
   "affiliateConfig": {
     "initialCap": 2,
     "commissionRate": 0.2,
     "minWithdrawUsdt": 20,
-    "inactivityDays": 30
+    "payoutCycleDays": 7,
+    "inactivityDays": 30,
+    "lockedBonusPoints": 20,
+    "unlockRequirementOwnPoints": 20
   },
   "pointEconomy": {
     "viewCost": 2,
@@ -34,19 +38,19 @@
     "creatorViewReward": 4,
     "creatorCommentReward": 6,
     "creatorLikeReward": 4,
-    "referralReward": 25
+    "referralReward": 20
   },
   "founder": {
     "id": "founder-main",
-    "name": "Jeyded Music",
+    "name": "JeydedMusic",
     "handle": "@JeydedMusic",
     "channelId": "UC3XMJ61-6qThDqHWQ0zYrXw",
     "category": "Música y Producción",
     "channelUrl": "https://www.youtube.com/@JeydedMusic",
     "featuredVideoUrl": "",
     "featuredVideoTitle": "Beats e instrumentales Afro R&B, Afrobeats y ritmos urbanos",
-    "goalLabel": "Requisito verificado por YouTube API: Suscríbete a @JeydedMusic (+20 pts)",
-    "pitch": "Productor musical y creador de esta comunidad. Suscríbete a mi canal para desbloquear tu ficha gratis y ganar +20 pts.",
+    "goalLabel": "Acciones disponibles: Suscribir (+20) · Like (+4) · Comentario (+6) · Vista (+4)",
+    "pitch": "Productor musical y creador de ImpulsaCreadores. Completa acciones en mi canal (suscribirte, dar like, comentar o ver) para sumar puntos rápidos y habilitar tu ficha.",
     "collabIdea": "Abierto a colaboraciones con cantantes, creadores que necesiten beats y canales de música.",
     "rewardPoints": 20,
     "isFounder": true
