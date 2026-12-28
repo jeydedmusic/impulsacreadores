@@ -228,9 +228,24 @@ function countActiveAffiliatesServer() {
   const aRows = getAffiliatesSheet().getDataRange().getValues();
   let count = 0;
   for (let i = 1; i < aRows.length; i++) {
-    if (String(aRows[i][4] || "") === "active") count++;
+    const h = String(aRows[i][0] || "").trim();
+    if (h && String(aRows[i][4] || "").trim().toLowerCase() === "active") {
+      count++;
+    }
   }
   return count;
+}
+
+function getAffiliateStatsServer() {
+  pruneInactiveAffiliatesServer();
+  promoteWaitlistPartnersServer();
+  const cap = getAffiliateCap();
+  const activeCount = countActiveAffiliatesServer();
+  return {
+    cap: cap,
+    activeCount: activeCount,
+    availableCount: Math.max(0, cap - activeCount)
+  };
 }
 
 function promoteWaitlistPartnersServer() {
@@ -1019,8 +1034,9 @@ function doGet() {
   const sheet = getSheet();
   settleExpiredBoostOrders(sheet);
   const rows = sheet.getDataRange().getValues();
+  const affStats = getAffiliateStatsServer();
   if (rows.length < 2) {
-    return jsonResponse({ creators: [] });
+    return jsonResponse({ creators: [], affiliateStats: affStats });
   }
 
   const walletMap = getAllWalletEffortMap();
@@ -1072,10 +1088,7 @@ function doGet() {
 
   return jsonResponse({
     creators: creators,
-    affiliateStats: {
-      cap: getAffiliateCap(),
-      activeCount: countActiveAffiliatesServer()
-    }
+    affiliateStats: affStats
   });
 }
 
@@ -1173,10 +1186,7 @@ function doPost(e) {
         partnerRecord: partnerRecord,
         partnerReferrals: partnerReferrals,
         partnerPayouts: partnerPayouts,
-        affiliateStats: {
-          cap: getAffiliateCap(),
-          activeCount: countActiveAffiliatesServer()
-        }
+        affiliateStats: getAffiliateStatsServer()
       });
     }
 

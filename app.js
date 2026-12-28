@@ -214,6 +214,8 @@ const els = {
   partnerReferralsBody: document.getElementById("partnerReferralsBody"),
   partnerScriptsList: document.getElementById("partnerScriptsList"),
   adminSection: document.getElementById("adminSection"),
+  adminAuthSyncNotice: document.getElementById("adminAuthSyncNotice"),
+  btnAdminAuthSync: document.getElementById("btnAdminAuthSync"),
   adminPayoutAlert: document.getElementById("adminPayoutAlert"),
   adminCapLabel: document.getElementById("adminCapLabel"),
   adminCapInput: document.getElementById("adminCapInput"),
@@ -904,27 +906,57 @@ function detectReferralParam() {
 
 function applyServerAffiliateStats(stats) {
   if (!stats || typeof stats !== "object") return;
-  state.serverAffiliateStats = stats;
-  if (typeof stats.cap === "number" && stats.cap > 0) {
+  const normalized = {
+    cap: Number(stats.cap || 2),
+    activeCount: Math.max(0, Number(stats.activeCount || 0)),
+    availableCount:
+      typeof stats.availableCount === "number"
+        ? Math.max(0, stats.availableCount)
+        : Math.max(0, Number(stats.cap || 2) - Number(stats.activeCount || 0)),
+  };
+  state.serverAffiliateStats = normalized;
+  if (normalized.cap > 0) {
     const cfg = loadAffiliateConfigLocal();
-    cfg.initialCap = stats.cap;
+    cfg.initialCap = normalized.cap;
     saveAffiliateConfigLocal(cfg);
-    state.affiliateConfig.initialCap = stats.cap;
+    state.affiliateConfig.initialCap = normalized.cap;
   }
 }
 
-async function fetchRemoteCreatorsWithCache(apiUrl) {
-  try {
-    const cachedRaw = localStorage.getItem(API_CACHE_KEY);
-    if (cachedRaw) {
-      const cached = JSON.parse(cachedRaw);
-      if (Date.now() - cached.ts < API_CACHE_TTL_MS && Array.isArray(cached.creators)) {
-        if (cached.affiliateStats) applyServerAffiliateStats(cached.affiliateStats);
-        return cached.creators;
+function getPartnerSlotSnapshot() {
+  const cfg = loadAffiliateConfigLocal();
+  const list = pruneInactiveAffiliates(loadAffiliatesLocal());
+  const cap = Number(
+    state.serverAffiliateStats?.cap > 0 ? state.serverAffiliateStats.cap : cfg.initialCap || 2
+  );
+  const localActiveCount = list.filter((a) => a.status === "active").length;
+  const hasServerStats = Boolean(
+    state.apiAvailable && state.serverAffiliateStats && typeof state.serverAffiliateStats.activeCount === "number"
+  );
+  const activeCount = hasServerStats ? Math.max(0, state.serverAffiliateStats.activeCount) : localActiveCount;
+  const availableCount = Math.max(0, cap - activeCount);
+  return {
+    cap,
+    activeCount,
+    availableCount,
+    isFull: activeCount >= cap,
+  };
+}
+
+async function fetchRemoteCreatorsWithCache(apiUrl, bypassCache = false) {
+  if (!bypassCache) {
+    try {
+      const cachedRaw = localStorage.getItem(API_CACHE_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (Date.now() - cached.ts < API_CACHE_TTL_MS && Array.isArray(cached.creators)) {
+          if (cached.affiliateStats) applyServerAffiliateStats(cached.affiliateStats);
+          return cached.creators;
+        }
       }
+    } catch {
+      // Ignorar error de caché
     }
-  } catch {
-    // Ignorar error de caché
   }
 
   const res = await fetch(apiUrl);
@@ -1033,15 +1065,12 @@ function updateRoleTabsUi() {
   if (els.tabViewAdmin) els.tabViewAdmin.classList.toggle("hidden", !isAdmin);
   if (els.partnerSlotNoticeWrap) els.partnerSlotNoticeWrap.classList.toggle("hidden", isPartner);
 
-  const cfg = loadAffiliateConfigLocal();
-  const list = pruneInactiveAffiliates(loadAffiliatesLocal());
-  const cap = Number(cfg.initialCap || 2);
-  const localActiveCount = list.filter((a) => a.status === "active").length;
-  const activeCount = Math.max(localActiveCount, Number(state.serverAffiliateStats?.activeCount || 0));
-  const isFull = activeCount >= cap;
+  const { cap, activeCount, availableCount, isFull } = getPartnerSlotSnapshot();
 
   if (els.publicPartnerSlotDesc) {
-    els.publicPartnerSlotDesc.innerHTML = `Gana <strong>30% en USDT BEP-20</strong> por cada paquete que compren tus referidos (retiros desde 20 USDT). Cupos: <strong>${activeCount}/${cap}</strong> activos.`;
+    els.publicPartnerSlotDesc.innerHTML = isFull
+      ? `Gana <strong>30% en USDT BEP-20</strong> por cada paquete que compren tus referidos (retiros desde 20 USDT). <strong>0 de ${cap} cupos disponibles</strong> (${activeCount}/${cap} ocupados).`
+      : `Gana <strong>30% en USDT BEP-20</strong> por cada paquete que compren tus referidos (retiros desde 20 USDT). <strong>${availableCount} de ${cap} cupos disponibles</strong> (${activeCount}/${cap} ocupados).`;
   }
   if (els.publicPartnerFullBanner) {
     els.publicPartnerFullBanner.classList.toggle("hidden", isPartner || !isFull);
@@ -3115,16 +3144,13 @@ function renderPartnerSection() {
   }
 }
 
-function openPartnerApplyModal() {
-  const cfg = loadAffiliateConfigLocal();
-  const list = pruneInactiveAffiliates(loadAffiliatesLocal());
-  const cap = Number(cfg.initialCap || 2);
-  const localActiveCount = list.filter((a) => a.status === "active").length;
-  const activeCount = Math.max(localActiveCount, Number(state.serverAffiliateStats?.activeCount || 0));
-  const isFull = activeCount >= cap;
+function syncPartnerApplyModalUi() {
+  const { cap, activeCount, availableCount, isFull } = getPartnerSlotSnapshot();
 
   if (els.partnerApplySlotText) {
-    els.partnerApplySlotText.textContent = `Cupos de socios: ${activeCount} / ${cap} activos`;
+    els.partnerApplySlotText.textContent = isFull
+      ? `Cupos disponibles: 0 de ${cap} (${activeCount} / ${cap} ocupados)`
+      : `Cupos disponibles: ${availableCount} de ${cap} (${activeCount} / ${cap} activos)`;
   }
   if (els.partnerFullNotice) {
     els.partnerFullNotice.classList.toggle("hidden", !isFull);
@@ -3136,21 +3162,33 @@ function openPartnerApplyModal() {
   if (btnJoin) {
     btnJoin.textContent = isFull ? "Entrar en Lista de Espera" : "Activar Cupo de Socio ahora";
   }
+}
+
+async function openPartnerApplyModal() {
+  syncPartnerApplyModalUi();
   if (els.affApplyStatus) els.affApplyStatus.classList.add("hidden");
   const activeHandle = getActiveIdentityHandle();
   if (els.affHandle && activeHandle && !els.affHandle.value) {
     els.affHandle.value = `@${activeHandle}`;
   }
   if (els.partnerApplyModal) els.partnerApplyModal.classList.remove("hidden");
+
+  if (state.creatorsApiUrl) {
+    try {
+      await fetchRemoteCreatorsWithCache(state.creatorsApiUrl, true);
+      state.apiAvailable = true;
+      updateRoleTabsUi();
+      syncPartnerApplyModalUi();
+    } catch {
+      // Ignorar si no hay red
+    }
+  }
 }
 
 async function handleAffiliateJoin(e) {
   e.preventDefault();
-  const cfg = loadAffiliateConfigLocal();
   const list = pruneInactiveAffiliates(loadAffiliatesLocal());
-  const cap = Number(cfg.initialCap || 2);
-  const localActiveCount = list.filter((a) => a.status === "active").length;
-  const activeCount = Math.max(localActiveCount, Number(state.serverAffiliateStats?.activeCount || 0));
+  const { cap, activeCount } = getPartnerSlotSnapshot();
 
   const name = String(els.affName?.value || "").trim();
   const handle = formatHandle(els.affHandle?.value || state.ytUser?.handle || "");
@@ -3485,12 +3523,20 @@ function renderAdminSection() {
   updateRoleTabsUi();
   if (!isAdminUser()) return;
 
-  const cfg = loadAffiliateConfigLocal();
-  const cap = Number(cfg.initialCap || 2);
   const affiliates = pruneInactiveAffiliates(loadAffiliatesLocal());
   const activeCount = affiliates.filter((a) => a.status === "active").length;
+  const cfg = loadAffiliateConfigLocal();
+  const cap = Number(cfg.initialCap || 2);
+  const availableCount = Math.max(0, cap - activeCount);
 
-  if (els.adminCapLabel) els.adminCapLabel.textContent = `${activeCount} / ${cap} cupos activos`;
+  if (els.adminAuthSyncNotice) {
+    const needsAuth = isAdminUser() && state.apiAvailable && !state.oauthToken;
+    els.adminAuthSyncNotice.classList.toggle("hidden", !needsAuth);
+  }
+
+  if (els.adminCapLabel) {
+    els.adminCapLabel.textContent = `${activeCount} / ${cap} cupos activos (${availableCount} disponibles)`;
+  }
   if (els.adminCapInput) els.adminCapInput.value = String(cap);
 
   const { pendingReqs, paidReqs } = getAdminPendingPayoutsList(affiliates);
@@ -3650,6 +3696,13 @@ function renderAdminSection() {
   }
 }
 
+async function ensureAdminServerToken() {
+  if (!isAdminUser()) return false;
+  if (state.oauthToken) return true;
+  await connectYouTubeAccount({ forceSelect: false });
+  return Boolean(state.oauthToken);
+}
+
 async function handleAdminAddPartner(e) {
   e.preventDefault();
   if (!isAdminUser()) return;
@@ -3669,7 +3722,7 @@ async function handleAdminAddPartner(e) {
     return;
   }
 
-  if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
+  if (state.creatorsApiUrl && state.apiAvailable && (await ensureAdminServerToken())) {
     await syncApiAction({
       action: "admin_add_affiliate",
       name,
@@ -3699,9 +3752,13 @@ async function handleAdminAddPartner(e) {
   });
   saveAffiliatesLocal(next);
   if (els.adminAddPartnerForm) els.adminAddPartnerForm.reset();
-  updateRoleTabsUi();
-  renderPartnerSection();
-  renderAdminSection();
+  if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
+    await refreshAdminFromServer({ silent: true });
+  } else {
+    updateRoleTabsUi();
+    renderPartnerSection();
+    renderAdminSection();
+  }
   showToast(`✓ Socio ${handle} activado.`);
 }
 
@@ -3713,14 +3770,17 @@ async function handleAdminSaveCap() {
   saveAffiliateConfigLocal(cfg);
   state.affiliateConfig.initialCap = newCap;
 
-  if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
+  if (state.creatorsApiUrl && state.apiAvailable && (await ensureAdminServerToken())) {
     await syncApiAction({
       action: "admin_set_affiliate_cap",
       cap: newCap,
       accessToken: state.oauthToken,
     });
+    await refreshAdminFromServer({ silent: true });
+  } else {
+    updateRoleTabsUi();
+    renderAdminSection();
   }
-  renderAdminSection();
   showToast(`✓ Cupo de socios actualizado a ${newCap}.`);
 }
 
@@ -3735,7 +3795,7 @@ async function handleAdminSetAffiliateStatus(aff, nextStatus) {
       return;
     }
   }
-  if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
+  if (state.creatorsApiUrl && state.apiAvailable && (await ensureAdminServerToken())) {
     await syncApiAction({
       action: "admin_set_affiliate_status",
       handle: aff.handle,
@@ -3749,15 +3809,19 @@ async function handleAdminSetAffiliateStatus(aff, nextStatus) {
     list[idx].status = nextStatus;
     saveAffiliatesLocal(list);
   }
-  updateRoleTabsUi();
-  renderPartnerSection();
-  renderAdminSection();
+  if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
+    await refreshAdminFromServer({ silent: true });
+  } else {
+    updateRoleTabsUi();
+    renderPartnerSection();
+    renderAdminSection();
+  }
   showToast(`Socio ${aff.handle}: ${nextStatus === "active" ? "Aprobado / Activo" : "Revocado / Suspendido"}.`);
 }
 
 async function handleAdminDeleteAffiliate(aff) {
   if (!isAdminUser()) return;
-  if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
+  if (state.creatorsApiUrl && state.apiAvailable && (await ensureAdminServerToken())) {
     await syncApiAction({
       action: "admin_delete_affiliate",
       handle: aff.handle,
@@ -3766,12 +3830,16 @@ async function handleAdminDeleteAffiliate(aff) {
   }
   const remaining = loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== normalizeHandle(aff.handle));
   saveAffiliatesLocal(remaining);
-  updateRoleTabsUi();
-  renderPartnerSection();
-  renderAdminSection();
   showToast(`Socio ${aff.handle} eliminado.`);
   if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
     await refreshAdminFromServer({ silent: true });
+  } else {
+    if (state.serverAffiliateStats) {
+      state.serverAffiliateStats.activeCount = remaining.filter((a) => a.status === "active").length;
+    }
+    updateRoleTabsUi();
+    renderPartnerSection();
+    renderAdminSection();
   }
 }
 
@@ -3933,9 +4001,21 @@ async function handleAdminMarkPaidSubmit(e) {
 }
 
 async function refreshAdminFromServer(opts = {}) {
-  if (!isAdminUser() || !state.creatorsApiUrl || !state.apiAvailable || !state.oauthToken) {
+  if (!isAdminUser() || !state.creatorsApiUrl || !state.apiAvailable) {
     renderAdminSection();
     return;
+  }
+  if (!state.oauthToken) {
+    if (opts.interactive) {
+      const ok = await ensureAdminServerToken();
+      if (!ok) {
+        renderAdminSection();
+        return;
+      }
+    } else {
+      renderAdminSection();
+      return;
+    }
   }
   const res = await syncApiAction({
     action: "admin_get_dashboard",
@@ -3955,6 +4035,8 @@ async function refreshAdminFromServer(opts = {}) {
     renderPartnerSection();
     renderAdminSection();
     if (!opts.silent) showToast("✓ Datos del panel administrativo sincronizados.");
+  } else if (res && res.error && !opts.silent) {
+    showToast(res.error);
   }
 }
 
@@ -4430,7 +4512,8 @@ function bindEvents() {
   if (els.btnAffRequestPayout) els.btnAffRequestPayout.addEventListener("click", openPartnerPayoutModal);
   if (els.partnerPayoutForm) els.partnerPayoutForm.addEventListener("submit", handleRequestAffiliatePayout);
   if (els.btnAdminSaveCap) els.btnAdminSaveCap.addEventListener("click", handleAdminSaveCap);
-  if (els.btnAdminRefresh) els.btnAdminRefresh.addEventListener("click", refreshAdminFromServer);
+  if (els.btnAdminRefresh) els.btnAdminRefresh.addEventListener("click", () => refreshAdminFromServer({ interactive: true }));
+  if (els.btnAdminAuthSync) els.btnAdminAuthSync.addEventListener("click", () => refreshAdminFromServer({ interactive: true }));
   if (els.btnAdminPaySelected) els.btnAdminPaySelected.addEventListener("click", openSelectedAdminPayoutModal);
   if (els.adminAddPartnerForm) els.adminAddPartnerForm.addEventListener("submit", handleAdminAddPartner);
   if (els.adminMarkPaidForm) els.adminMarkPaidForm.addEventListener("submit", handleAdminMarkPaidSubmit);
