@@ -42,6 +42,7 @@
         <div id="ytUserChip" class="yt-user-chip hidden">
           <img id="ytUserAvatar" src="" alt="" />
           <span id="ytUserHandleLabel">@canal</span>
+          <button id="btnSwitchYouTubeAccount" type="button" class="yt-switch-btn" title="Cambiar a otra cuenta de Google/YouTube">⇄ Cambiar</button>
           <button id="btnYouTubeLogout" type="button" class="yt-logout-btn" aria-label="Cerrar sesión de YouTube" title="Desconectar">✕</button>
         </div>
         <a href="#canjes" class="points-pill" title="Tus puntos disponibles para canjear">
@@ -542,6 +543,35 @@
           </div>
         </div>
       </section>
+
+      <!-- Preguntas Frecuentes y Soporte Rápido -->
+      <section id="faq" class="section section-alt">
+        <div class="container">
+          <div class="section-header">
+            <span class="pill">Centro de Ayuda</span>
+            <h2>Preguntas Frecuentes y Soporte</h2>
+            <p class="muted">Resuelve dudas comunes al instante o escribe directamente a nuestro equipo de soporte.</p>
+          </div>
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary>¿Qué hago si me dice "Esta cuenta de Google no tiene un canal de YouTube creado"?</summary>
+              <p>Significa que elegiste un correo Gmail sin canal en YouTube. Pulsa de nuevo <strong>Conectar YouTube</strong> (se abrirá el selector de cuentas) para elegir otro correo que sí tenga canal, o crea tu canal en 10 segundos en youtube.com y vuelve a conectar.</p>
+            </details>
+            <details class="faq-item">
+              <summary>¿Cómo puedo publicar mi ficha gratis y qué requisitos aplican?</summary>
+              <p>Completa acciones reales en la vitrina (ver 15s, dar like, comentar o suscribirte en @JeydedMusic u otros canales) hasta reunir tus primeros <strong>20 puntos propios</strong> (o adquiere un paquete USDT BEP-20). Con eso se desbloquea tu bono pendiente y la publicación de tu ficha.</p>
+            </details>
+            <details class="faq-item">
+              <summary>¿Cómo funciona la validación automática de pagos USDT (Red BEP-20)?</summary>
+              <p>Envía el monto exacto indicado por red <strong>BNB Smart Chain (BEP-20)</strong> a la billetera oficial, espera 10-30s a que marque <em>Confirmed</em> en Binance o BscTrace, copia tu <strong>Txn hash (0x...)</strong> y pulsa <strong>Validar Hash BEP-20</strong> para acreditar tus puntos al instante.</p>
+            </details>
+            <details class="faq-item">
+              <summary>¿Cómo solicitan y reciben sus pagos los Socios de Marketing?</summary>
+              <p>Al reunir al menos <strong>20 USDT</strong> en comisiones (20% por compras de tus referidos), entra a tu panel de Socio, pulsa <strong>Solicitar Pago</strong>, coloca tu billetera BEP-20 y monto. Verás el estado <em>En espera de validación</em> y cambiará a <strong>● Pagado</strong> en verde una vez liquidado (plazo mínimo 24h).</p>
+            </details>
+          </div>
+        </div>
+      </section>
     </div>
 
     <!-- ==================== VISTA 2: SOCIOS Y MARKETING (SOLO SOCIOS ACTIVOS) ==================== -->
@@ -861,6 +891,10 @@
       <p>
         <strong>ImpulsaCreadores</strong> — Creado por
         <a id="footerFounderLink" href="https://www.youtube.com/@JeydedMusic" target="_blank" rel="noopener noreferrer" class="footer-link">JeydedMusic</a>
+      </p>
+      <p>
+        Soporte:
+        <a href="mailto:soporteimpulsacreadores@gmail.com" class="footer-link">soporteimpulsacreadores@gmail.com</a>
       </p>
       <p class="footer-legal-links">
         <a href="privacidad.html">Política de Privacidad y Seguridad</a> ·

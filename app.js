@@ -98,6 +98,7 @@ const els = {
   ytUserChip: document.getElementById("ytUserChip"),
   ytUserAvatar: document.getElementById("ytUserAvatar"),
   ytUserHandleLabel: document.getElementById("ytUserHandleLabel"),
+  btnSwitchYouTubeAccount: document.getElementById("btnSwitchYouTubeAccount"),
   btnYouTubeLogout: document.getElementById("btnYouTubeLogout"),
   footerFounderLink: document.getElementById("footerFounderLink"),
   tabViewUser: document.getElementById("tabViewUser"),
@@ -1422,28 +1423,44 @@ function updateYouTubeAuthUi() {
   }
 }
 
-async function connectYouTubeAccount() {
+async function connectYouTubeAccount(opts = {}) {
   if (!state.googleClientId) {
     showToast("Falta configurar 'googleClientId' en creators.json.");
     return null;
   }
+  const forceSelect = Boolean(opts && opts.forceSelect);
+  if (els.btnYouTubeLogin) els.btnYouTubeLogin.disabled = true;
+  if (els.btnHeroYouTubeLogin) els.btnHeroYouTubeLogin.disabled = true;
+
+  let acquiredToken = "";
   try {
-    const token = await requestYouTubeOAuthToken();
+    acquiredToken = await requestYouTubeOAuthToken(forceSelect);
     const res = await fetch(
       "https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true",
-      { headers: { Authorization: `Bearer ${token}` } }
+      { headers: { Authorization: `Bearer ${acquiredToken}` } }
     );
     const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error?.message || "No se pudo leer tu canal de YouTube.");
+    }
     const ch = data.items && data.items[0];
     if (!ch) {
-      showToast("Esta cuenta de Google no tiene un canal de YouTube creado.");
+      // Limpia el token sin canal para permitir elegir otra cuenta inmediatamente
+      state.oauthToken = "";
+      try {
+        window.google?.accounts?.oauth2?.revoke?.(acquiredToken, () => {});
+      } catch {
+        // Ignorar
+      }
+      updateYouTubeAuthUi();
+      showToast("Esta cuenta de Google no tiene un canal de YouTube creado. Pulsa 'Conectar YouTube' de nuevo para elegir otra cuenta.");
       return null;
     }
 
     let userEmail = "";
     try {
       const uiRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${acquiredToken}` },
       });
       if (uiRes.ok) {
         const uiData = await uiRes.json();
@@ -1486,15 +1503,20 @@ async function connectYouTubeAccount() {
     renderMyChannelPanel();
     renderPartnerSection();
     renderAdminSection();
-    await syncWalletFromServer(handle, token);
+    await syncWalletFromServer(handle, acquiredToken);
     if (isAdminUser()) {
       await refreshAdminFromServer({ silent: true });
     }
     showToast(`✓ Conectado con YouTube: ${handle}`);
-    return token;
+    return acquiredToken;
   } catch (err) {
-    showToast(err.message || "No se pudo conectar con YouTube.");
+    state.oauthToken = "";
+    showToast(err.message || "No se pudo conectar con YouTube. Intenta elegir otra cuenta.");
     return null;
+  } finally {
+    if (els.btnYouTubeLogin) els.btnYouTubeLogin.disabled = false;
+    if (els.btnHeroYouTubeLogin) els.btnHeroYouTubeLogin.disabled = false;
+    updateYouTubeAuthUi();
   }
 }
 
@@ -2010,26 +2032,37 @@ function loadGoogleOAuthScript() {
   });
 }
 
-async function requestYouTubeOAuthToken() {
-  if (state.oauthToken) return state.oauthToken;
+async function requestYouTubeOAuthToken(forceSelect = false) {
+  if (!forceSelect && state.oauthToken) return state.oauthToken;
+  if (forceSelect) state.oauthToken = "";
   if (!state.googleClientId) {
     throw new Error("Falta configurar googleClientId en creators.json.");
   }
   const oauth2 = await loadGoogleOAuthScript();
   return new Promise((resolve, reject) => {
+    let settled = false;
     const client = oauth2.initTokenClient({
       client_id: state.googleClientId,
       scope: "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/userinfo.email",
       callback: (resp) => {
+        if (settled) return;
+        settled = true;
         if (resp && resp.access_token) {
           state.oauthToken = resp.access_token;
           resolve(resp.access_token);
         } else {
+          state.oauthToken = "";
           reject(new Error("No se otorgó permiso de lectura en YouTube."));
         }
       },
+      error_callback: () => {
+        if (settled) return;
+        settled = true;
+        state.oauthToken = "";
+        reject(new Error("Selección de cuenta cancelada o bloqueada por el navegador."));
+      },
     });
-    client.requestAccessToken();
+    client.requestAccessToken({ prompt: forceSelect ? "select_account" : "" });
   });
 }
 
@@ -4084,8 +4117,15 @@ function bindEvents() {
     els.btnPublicOpenPartnerPanel.addEventListener("click", () => switchView("partner"));
   }
 
-  if (els.btnYouTubeLogin) els.btnYouTubeLogin.addEventListener("click", connectYouTubeAccount);
-  if (els.btnHeroYouTubeLogin) els.btnHeroYouTubeLogin.addEventListener("click", connectYouTubeAccount);
+  if (els.btnYouTubeLogin) {
+    els.btnYouTubeLogin.addEventListener("click", () => connectYouTubeAccount({ forceSelect: true }));
+  }
+  if (els.btnHeroYouTubeLogin) {
+    els.btnHeroYouTubeLogin.addEventListener("click", () => connectYouTubeAccount({ forceSelect: true }));
+  }
+  if (els.btnSwitchYouTubeAccount) {
+    els.btnSwitchYouTubeAccount.addEventListener("click", () => connectYouTubeAccount({ forceSelect: true }));
+  }
   if (els.btnYouTubeLogout) els.btnYouTubeLogout.addEventListener("click", disconnectYouTubeAccount);
 
   if (els.videoYoutubeLink) {
