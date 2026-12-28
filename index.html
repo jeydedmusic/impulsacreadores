@@ -7,8 +7,8 @@
   <meta name="description" content="Comunidad gratuita de creadores de YouTube. Gana puntos apoyando videos en la vitrina, desbloquea bonos de afiliado y canjéalos por vistas, likes, comentarios y suscriptores." />
   <meta name="theme-color" content="#e11d48" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="ImpulsaCreadores — Crece en YouTube con Apoyo Real" />
-  <meta property="og:description" content="Red de apoyo 100% orgánica entre creadores de YouTube. Gana puntos reales, recibe tráfico en tu canal, invita amigos (+50 pts c/u) o gana 30% semanal como socio." />
+  <meta property="og:title" content="ImpulsaCreadores — Crece en YouTube y TikTok con Apoyo Real" />
+  <meta property="og:description" content="Red de apoyo 100% orgánica entre creadores. Inicia con YouTube, gana puntos interactuando y canjéalos por crecimiento en YouTube o vistas reales en TikTok (15s)." />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="styles.css" />
@@ -87,13 +87,13 @@
             <div class="pill">RED DE APOYO 100% ORGÁNICA · CERO BOTS</div>
             <h1>Deja de pelear solo contra el algoritmo y <span>crece en comunidad</span></h1>
             <p class="hero-subtitle">
-              Gana suscriptores, likes, comentarios y vistas de forma <strong>100% orgánica</strong> apoyando a otros creadores. Suma puntos interactuando, publica tu ficha en la vitrina para atraer tráfico real o genera ingresos semanales como socio.
+              Gana suscriptores, likes, comentarios y vistas en YouTube —o <strong>vistas reales en TikTok (15s)</strong>— de forma <strong>100% orgánica</strong> apoyando a otros creadores. Suma puntos interactuando, publica tu ficha en la vitrina o genera ingresos semanales como socio.
             </p>
 
             <div class="hero-instruction-tags" aria-label="Cómo funciona en 3 pasos">
               <span class="hero-step-tag"><strong>1.</strong> Conecta tu YouTube</span>
               <span class="hero-step-tag"><strong>2.</strong> Apoya canales (+20 pts propios)</span>
-              <span class="hero-step-tag"><strong>3.</strong> Publica tu ficha y recibe tráfico</span>
+              <span class="hero-step-tag"><strong>3.</strong> Canjea en YouTube o Vistas TikTok</span>
               <span class="hero-step-tag is-gold"><strong>★</strong> O impulsa con paquetes / socios 30%</span>
             </div>
 
@@ -277,7 +277,7 @@
                 </div>
                 <h3>Gana tus 20 puntos propios y sube tu ficha gratis</h3>
                 <p>
-                  Interactúa en la vitrina de abajo (ver 15s, like, comentario o suscripción) y usa tus puntos al crear tu ficha para recibir apoyo real.
+                  Interactúa en la vitrina de abajo (ver 15s, like, comentario o suscripción) y canjea tus puntos por acciones en YouTube o <strong>vistas en TikTok</strong>.
                 </p>
               </div>
               <div class="priority-card-actions">
@@ -352,7 +352,7 @@
               <span class="pill">Bloque 2 · Apoya y Suma Puntos</span>
               <h2>Vitrina de Acciones y Canales</h2>
               <p class="muted">
-                Elige cualquier ficha activa, mira 15s o deja un apoyo real y suma puntos al instante.
+                Elige cualquier ficha de YouTube o TikTok, reproduce 15s o deja un apoyo real y suma puntos al instante.
               </p>
               <p id="queueModeNotice" class="queue-mode-notice"></p>
             </div>
@@ -366,6 +366,11 @@
                 placeholder="Buscar por canal, nicho, tema o @usuario..."
                 aria-label="Buscar creadores"
               />
+            </div>
+            <div id="platformFilters" class="chips" role="group" aria-label="Filtrar por plataforma">
+              <button type="button" class="chip active" data-platform="all">Todas las redes</button>
+              <button type="button" class="chip" data-platform="youtube">▶ YouTube</button>
+              <button type="button" class="chip" data-platform="tiktok">🎵 TikTok (Vistas)</button>
             </div>
             <div id="categoryFilters" class="chips" role="group" aria-label="Filtrar por nicho"></div>
           </div>
@@ -406,26 +411,30 @@
               <span class="pill">Bloque 3 · Opcional para Acelerar</span>
               <h2>Equivalencias de Puntos y Paquetes USDT</h2>
               <p class="muted">
-                Tus puntos se canjean directamente al momento de <strong>crear tu ficha</strong>. Si prefieres avanzar más rápido sin esperar, recarga saldo en <strong>USDT (Red BEP-20)</strong>.
+                Tus puntos se canjean directamente al <strong>crear tu ficha</strong> (para YouTube o <strong>vistas reales en TikTok</strong>, que cuestan la mitad de puntos para compensar que solo son vistas). Si prefieres avanzar rápido, recarga en <strong>USDT (Red BEP-20)</strong>.
               </p>
             </div>
           </div>
 
           <div class="rates-strip" aria-label="Valor de cada acción en puntos">
             <div class="rate-pill-card">
-              <strong>2 pts = 1 Vista</strong>
+              <strong>1 pt = 1 Vista TikTok</strong>
+              <span>Solo vistas 15s (x2 para compensar)</span>
+            </div>
+            <div class="rate-pill-card">
+              <strong>2 pts = 1 Vista YouTube</strong>
               <span>Retención verificada (15s+)</span>
             </div>
             <div class="rate-pill-card">
-              <strong>3 pts = 1 Like</strong>
+              <strong>3 pts = 1 Like YT</strong>
               <span>Me gusta verificado</span>
             </div>
             <div class="rate-pill-card">
-              <strong>5 pts = 1 Comentario</strong>
+              <strong>5 pts = 1 Comentario YT</strong>
               <span>Comentario real (+3 palabras)</span>
             </div>
             <div class="rate-pill-card is-priority">
-              <strong>10 pts = 1 Suscriptor</strong>
+              <strong>10 pts = 1 Suscriptor YT</strong>
               <span>Base de referencia VIP y packs</span>
             </div>
           </div>
@@ -445,8 +454,9 @@
               </div>
               <div class="pack-pts">500 puntos</div>
               <ul class="pack-eq-list">
-                <li>Base: <strong>50 suscriptores</strong> (10 pts c/u)</li>
-                <li>O 100 comentarios / 166 likes / 250 vistas</li>
+                <li>Base YouTube: <strong>50 suscriptores</strong> (10 pts c/u)</li>
+                <li>O 100 comentarios / 166 likes / 250 vistas YT</li>
+                <li>O <strong>500 Vistas TikTok</strong> (1 pt c/u · solo vistas)</li>
                 <li>Total a enviar BEP-20: <strong>20.29 USDT</strong></li>
               </ul>
               <button type="button" class="btn btn-pay-pack" data-pack-id="pack-20" data-usdt="20" data-fee="0.29" data-total-send="20.29" data-min-net="19.95" data-pts="500" data-subs="50" data-vip="false">
@@ -461,8 +471,9 @@
               </div>
               <div class="pack-pts">1.250 puntos</div>
               <ul class="pack-eq-list">
-                <li>Base: <strong>125 suscriptores</strong> (10 pts c/u)</li>
-                <li>O 250 comentarios / 416 likes / 625 vistas</li>
+                <li>Base YouTube: <strong>125 suscriptores</strong> (10 pts c/u)</li>
+                <li>O 250 comentarios / 416 likes / 625 vistas YT</li>
+                <li>O <strong>1.250 Vistas TikTok</strong> (1 pt c/u · solo vistas)</li>
                 <li>Total a enviar BEP-20: <strong>50.29 USDT</strong></li>
               </ul>
               <button type="button" class="btn btn-pay-pack" data-pack-id="pack-50" data-usdt="50" data-fee="0.29" data-total-send="50.29" data-min-net="49.95" data-pts="1250" data-subs="125" data-vip="false">
@@ -477,8 +488,9 @@
               </div>
               <div class="pack-pts">2.500 puntos</div>
               <ul class="pack-eq-list">
-                <li>Base: <strong>250 suscriptores</strong> (10 pts c/u)</li>
-                <li>O 500 comentarios / 833 likes / 1.250 vistas</li>
+                <li>Base YouTube: <strong>250 suscriptores</strong> (10 pts c/u)</li>
+                <li>O 500 comentarios / 833 likes / 1.250 vistas YT</li>
+                <li>O <strong>2.500 Vistas TikTok</strong> (1 pt c/u · solo vistas)</li>
                 <li>Total a enviar BEP-20: <strong>100.29 USDT</strong></li>
               </ul>
               <button type="button" class="btn btn-pay-pack" data-pack-id="pack-100" data-usdt="100" data-fee="0.29" data-total-send="100.29" data-min-net="99.95" data-pts="2500" data-subs="250" data-vip="false">
@@ -493,8 +505,9 @@
               </div>
               <div class="pack-pts">5.000 puntos</div>
               <ul class="pack-eq-list">
-                <li>Base: <strong>500 suscriptores</strong> (10 pts c/u)</li>
-                <li>O 1.000 comentarios / 1.666 likes / 2.500 vistas</li>
+                <li>Base YouTube: <strong>500 suscriptores</strong> (10 pts c/u)</li>
+                <li>O 1.000 comentarios / 1.666 likes / 2.500 vistas YT</li>
+                <li>O <strong>5.000 Vistas TikTok</strong> (1 pt c/u · solo vistas)</li>
                 <li>Total a enviar BEP-20: <strong>200.29 USDT</strong></li>
               </ul>
               <button type="button" class="btn btn-pay-pack" data-pack-id="pack-200" data-usdt="200" data-fee="0.29" data-total-send="200.29" data-min-net="199.95" data-pts="5000" data-subs="500" data-vip="true">
@@ -1066,7 +1079,7 @@
           <div class="pay-guide-steps">
             <strong>¿Cómo validar tu pago sin errores?</strong>
             <ol>
-              <li>Tras transferir, abre el detalle de tu transacción en Binance o en la app <a href="https://play.google.com/store/apps/details?id=com.app.bsctrace&hl=es_PA" target="_blank" rel="noopener noreferrer" style="color:#fda4af;text-decoration:underline;">BscTrace (Google Play)</a> / BscScan.</li>
+              <li>Tras transferir, abre el detalle de tu transacción en Binance o en la app <a href="https://play.google.com/store/apps/details?id=com.app.bsctrace&hl=es_PA" target="_blank" rel="noopener noreferrer" style="color:#ffffff;text-decoration:underline;">BscTrace (Google Play)</a> / BscScan.</li>
               <li>Ubica el campo <strong>Txn hash</strong> (empieza por <code>0x...</code>, marcado con el <strong>cuadro rojo</strong> en la imagen) y pulsa copiar. <em>No copies tu dirección <code>From</code> ni el <code>Block</code>.</em></li>
               <li>Pega ese <code>Txn hash</code> abajo y pulsa <strong>Validar Hash BEP-20</strong>: el sistema aprueba tu pago al instante, te acredita tus puntos automáticamente y genera la comisión (30%) en tiempo real para el socio que te refirió.</li>
             </ol>
@@ -1240,9 +1253,18 @@
       </div>
 
       <form id="joinForm" class="join-form">
-        <div class="form-row">
-          <label for="fName">Nombre de tu canal *</label>
-          <input id="fName" name="name" type="text" required placeholder="Ej. Tu Nombre o Canal" />
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="fPlatform">Red / Plataforma *</label>
+            <select id="fPlatform" name="platform" required>
+              <option value="youtube">▶ YouTube (Vistas, Likes, Comentarios, Subs)</option>
+              <option value="tiktok">🎵 TikTok (Solo Vistas 15s · Doble rendimiento)</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="fName">Nombre de tu canal o perfil *</label>
+            <input id="fName" name="name" type="text" required placeholder="Ej. Tu Nombre o Canal" />
+          </div>
         </div>
 
         <div class="form-grid-2">
@@ -1259,26 +1281,30 @@
             </select>
           </div>
           <div class="form-row">
-            <label for="fHandle">Handle (@usuario) *</label>
+            <label id="fHandleLabel" for="fHandle">Handle (@usuario) *</label>
             <input id="fHandle" name="handle" type="text" required placeholder="@tucanal" />
           </div>
         </div>
 
         <div class="form-row">
-          <label for="fChannelUrl">Enlace de tu canal de YouTube *</label>
+          <label id="fChannelUrlLabel" for="fChannelUrl">Enlace de tu canal de YouTube *</label>
           <input id="fChannelUrl" name="channelUrl" type="url" required placeholder="https://www.youtube.com/@tucanal" />
         </div>
 
         <div class="form-row">
-          <label for="fVideoUrl">Enlace de tu video destacado *</label>
+          <label id="fVideoUrlLabel" for="fVideoUrl">Enlace de tu video destacado *</label>
           <input id="fVideoUrl" name="videoUrl" type="url" required placeholder="https://www.youtube.com/watch?v=..." />
           <div id="formThumbPreview" class="form-thumb-preview hidden">
             <img id="formThumbImg" src="" alt="Vista previa de tu miniatura" />
-            <span>✓ Miniatura detectada automáticamente</span>
+            <span id="formThumbLabel">✓ Miniatura detectada automáticamente</span>
           </div>
           <span id="formVideoError" class="form-field-error hidden">
             ⚠ Pega el enlace de un video específico (watch?v=..., youtu.be/... o /shorts/...), no el enlace general del canal.
           </span>
+        </div>
+
+        <div id="fTikTokCompensateNote" class="form-eq-preview hidden" style="margin-bottom:0.2rem;">
+          🎵 <strong>TikTok Solo Vistas (15s):</strong> como TikTok no permite verificar likes ni comentarios por API, se compensa dándote <strong>el doble de vistas (1 pt por vista)</strong> y el video se carga automático en el reproductor de 15s.
         </div>
 
         <div class="form-grid-2">

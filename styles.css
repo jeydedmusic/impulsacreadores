@@ -1,23 +1,25 @@
 :root {
-  --bg: #111215;
-  --bg-alt: #17191d;
-  --surface: #1d1f24;
-  --surface-elevated: #25282f;
-  --border: rgba(255, 255, 255, 0.09);
-  --text: #f4f4f5;
-  --muted: #a1a1aa;
-  --accent: #e11d48;
-  --accent-hover: #be123c;
-  --accent-soft: rgba(225, 29, 72, 0.14);
-  --pay-red: #e11d48;
-  --pay-red-hover: #be123c;
+  --bg: #14161a;
+  --bg-alt: #1b1e24;
+  --surface: #232730;
+  --surface-elevated: #2c313c;
+  --border: rgba(229, 231, 235, 0.18);
+  --text: #ffffff;
+  --muted: #d1d5db;
+  --brand-black: #07080b;
+  --brand-black-hover: #ffffff;
+  --accent: #f3f4f6;
+  --accent-hover: #ffffff;
+  --accent-soft: rgba(229, 231, 235, 0.12);
+  --pay-red: #07080b;
+  --pay-red-hover: #ffffff;
   --gold: #eab308;
-  --gold-soft: rgba(234, 179, 8, 0.12);
-  --green: #d4d4d8;
-  --green-soft: rgba(255, 255, 255, 0.07);
+  --gold-soft: rgba(234, 179, 8, 0.14);
+  --green: #e5e7eb;
+  --green-soft: rgba(255, 255, 255, 0.08);
   --ok-text: #a7f3d0;
-  --ok-bg: rgba(16, 185, 129, 0.12);
-  --ok-border: rgba(16, 185, 129, 0.32);
+  --ok-bg: rgba(16, 185, 129, 0.14);
+  --ok-border: rgba(16, 185, 129, 0.36);
   --radius: 12px;
 }
 
@@ -117,13 +119,15 @@ code {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--brand-black);
+  border: 1.5px solid #e5e7eb;
+  color: #ffffff;
   font-size: 0.85rem;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 
 .brand-text span {
-  color: var(--accent);
+  color: #d1d5db;
 }
 
 .nav-links {
@@ -278,22 +282,27 @@ code {
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: #fff;
+  background: var(--brand-black);
+  color: #ffffff;
+  border-color: #d1d5db;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
 }
 
 .btn-primary:hover {
-  background: var(--accent-hover);
+  background: #ffffff;
+  color: var(--brand-black);
+  border-color: #ffffff;
 }
 
 .btn-secondary {
   background: var(--surface-elevated);
-  color: var(--text);
-  border-color: var(--border);
+  color: #ffffff;
+  border-color: rgba(229, 231, 235, 0.28);
 }
 
 .btn-secondary:hover {
-  border-color: rgba(255, 255, 255, 0.25);
+  background: #363c49;
+  border-color: #ffffff;
 }
 
 .btn:disabled {
@@ -302,12 +311,14 @@ code {
 }
 
 .btn-ready {
-  background: var(--accent);
-  color: #fff;
+  background: var(--brand-black);
+  color: #ffffff;
+  border-color: #d1d5db;
 }
 
 .btn-ready:hover {
-  background: var(--accent-hover);
+  background: #ffffff;
+  color: var(--brand-black);
 }
 .btn-supported {
   background: var(--surface-elevated);
@@ -435,13 +446,14 @@ code {
   justify-self: start;
   font-size: 0.78rem;
   font-weight: 700;
-  color: #ff8fa3;
-  text-decoration: none;
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   margin-top: 0.12rem;
 }
 
 .hero-benefit-link:hover {
-  text-decoration: underline;
+  color: #d1d5db;
 }
 
 .btn-as-link {
@@ -483,8 +495,9 @@ code {
   display: inline-block;
   padding: 0.28rem 0.8rem;
   border-radius: 999px;
-  background: var(--accent-soft);
-  color: #ff9aab;
+  background: var(--brand-black);
+  border: 1px solid rgba(229, 231, 235, 0.3);
+  color: #f3f4f6;
   font-size: 0.78rem;
   font-weight: 700;
   margin-bottom: 0.9rem;
@@ -606,7 +619,7 @@ code {
 }
 
 .priority-card.is-featured {
-  border-color: rgba(225, 29, 72, 0.45);
+  border-color: rgba(255, 255, 255, 0.38);
 }
 
 .priority-card.is-partner {
@@ -639,14 +652,14 @@ code {
 }
 
 .form-zero-pts-alert {
-  background: rgba(225, 29, 72, 0.11);
-  border: 1px solid rgba(225, 29, 72, 0.45);
+  background: rgba(7, 8, 11, 0.75);
+  border: 1px solid rgba(229, 231, 235, 0.35);
   border-radius: 10px;
   padding: 0.8rem 0.9rem;
   display: grid;
   gap: 0.6rem;
   font-size: 0.82rem;
-  color: #ffe4e6;
+  color: #f3f4f6;
 }
 
 .form-zero-pts-actions {
@@ -689,7 +702,7 @@ code {
 
 .founder-spotlight {
   background: var(--surface);
-  border: 1px solid rgba(255, 51, 85, 0.45);
+  border: 1px solid rgba(229, 231, 235, 0.3);
   border-radius: 16px;
   overflow: hidden;
 }
@@ -699,18 +712,18 @@ code {
   align-items: center;
   gap: 0.5rem;
   padding: 0.6rem 1rem;
-  background: rgba(255, 51, 85, 0.16);
-  border-bottom: 1px solid rgba(255, 51, 85, 0.25);
+  background: var(--brand-black);
+  border-bottom: 1px solid rgba(229, 231, 235, 0.22);
   font-size: 0.75rem;
   font-weight: 800;
-  color: #ffd1d9;
+  color: #f3f4f6;
 }
 
 .pulse-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: #ffffff;
 }
 
 .founder-thumb {
@@ -745,7 +758,7 @@ code {
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: #ff9aab;
+  color: #e5e7eb;
 }
 
 .stage-icon {
@@ -754,7 +767,8 @@ code {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--accent);
+  background: var(--brand-black);
+  border: 1.5px solid #e5e7eb;
   color: #fff;
   font-size: 1.25rem;
   margin: 0.2rem 0;
@@ -779,9 +793,9 @@ code {
 
 .founder-spotlight.is-compact {
   margin-top: 0.4rem;
-  border-color: rgba(255, 51, 85, 0.28);
+  border-color: rgba(229, 231, 235, 0.26);
   border-radius: 13px;
-  opacity: 0.96;
+  opacity: 0.98;
 }
 
 .founder-spotlight.is-compact .founder-ribbon {
@@ -985,9 +999,9 @@ code {
 }
 
 .redeem-feedback.is-error {
-  background: var(--accent-soft);
-  border-color: rgba(255, 51, 85, 0.35);
-  color: #ffb3c0;
+  background: rgba(7, 8, 11, 0.75);
+  border-color: rgba(229, 231, 235, 0.35);
+  color: #f3f4f6;
 }
 
 /* Rates Table, Points Guide & Custom Redeem */
@@ -1317,9 +1331,9 @@ code {
 }
 
 .chip.active {
-  background: var(--accent);
-  color: #fff;
-  border-color: var(--accent);
+  background: var(--brand-black);
+  color: #ffffff;
+  border-color: #e5e7eb;
 }
 
 .creators-grid {
@@ -1344,19 +1358,23 @@ code {
 }
 
 .creator-card.is-founder-pinned {
-  border-color: rgba(255, 51, 85, 0.7);
-  background: linear-gradient(180deg, rgba(255, 51, 85, 0.08), var(--surface) 45%);
+  border-color: rgba(255, 255, 255, 0.45);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), var(--surface) 45%);
 }
 
 .card-founder-stage {
   display: grid;
   place-items: center;
   aspect-ratio: 16 / 9;
-  background: linear-gradient(135deg, #22252b, #14161a);
+  background: linear-gradient(135deg, #22252b, #0c0d10);
   color: #fff;
   text-align: center;
   padding: 1rem;
   border-bottom: 1px solid var(--border);
+}
+
+.card-founder-stage.is-tiktok-stage {
+  background: linear-gradient(135deg, #090a0d, #262b35);
 }
 
 .card-founder-stage strong {
@@ -1366,7 +1384,7 @@ code {
 
 .card-founder-stage span {
   font-size: 0.78rem;
-  color: #ff9aab;
+  color: #d1d5db;
 }
 
 .thumb-btn {
@@ -1399,7 +1417,8 @@ code {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: rgba(255, 51, 85, 0.92);
+  background: rgba(7, 8, 11, 0.92);
+  border: 2px solid #ffffff;
   color: #fff;
   display: grid;
   place-items: center;
@@ -1424,12 +1443,25 @@ code {
   font-weight: 700;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .badge-founder {
-  background: var(--accent-soft);
-  color: #ff9aab;
+  background: var(--brand-black);
+  color: #ffffff;
+  border: 1px solid rgba(229, 231, 235, 0.35);
+}
+
+.badge-tiktok {
+  background: #07080b;
+  color: #ffffff;
+  border: 1px solid rgba(229, 231, 235, 0.48);
+}
+
+.badge-yt {
+  background: rgba(229, 231, 235, 0.12);
+  color: #e5e7eb;
+  border: 1px solid rgba(229, 231, 235, 0.22);
 }
 
 .badge-ambassador {
@@ -1518,7 +1550,7 @@ code {
 }
 
 .link-btn-danger:hover {
-  color: #ff9aab;
+  color: #ffffff;
 }
 
 .card-actions .btn,
@@ -1600,8 +1632,9 @@ code {
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: var(--accent-soft);
-  color: #ff9aab;
+  background: var(--brand-black);
+  border: 1px solid rgba(229, 231, 235, 0.35);
+  color: #ffffff;
   font-weight: 800;
   margin-bottom: 0.75rem;
 }
@@ -1745,6 +1778,21 @@ code {
   background: #000;
 }
 
+.video-frame-wrap.is-tiktok-frame {
+  aspect-ratio: auto;
+  height: min(560px, 68vh);
+  display: flex;
+  justify-content: center;
+  background: #07080b;
+}
+
+.video-frame-wrap.is-tiktok-frame .yt-player-mount {
+  max-width: 360px;
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+}
+
 .video-frame-wrap iframe {
   width: 100%;
   height: 100%;
@@ -1771,8 +1819,8 @@ code {
 .founder-gate-box {
   padding: 0.9rem 1rem;
   border-radius: 12px;
-  background: rgba(255, 51, 85, 0.1);
-  border: 1px solid rgba(255, 51, 85, 0.35);
+  background: rgba(7, 8, 11, 0.6);
+  border: 1px solid rgba(229, 231, 235, 0.3);
   display: grid;
   gap: 0.65rem;
   margin-bottom: 1rem;
@@ -1856,14 +1904,14 @@ code {
 }
 
 .api-verify-status.is-error {
-  background: var(--accent-soft);
-  border-color: rgba(255, 51, 85, 0.35);
-  color: #ffb3c0;
+  background: rgba(7, 8, 11, 0.72);
+  border-color: rgba(229, 231, 235, 0.38);
+  color: #f3f4f6;
 }
 
 .form-field-error {
   font-size: 0.8rem;
-  color: #ffb3c0;
+  color: #e5e7eb;
   margin-top: 0.25rem;
 }
 
@@ -2310,7 +2358,7 @@ code {
 /* Minimalist Points, Packages, Payment Gateway, Affiliates & Admin */
 .rates-strip {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
   gap: 0.75rem;
   margin-bottom: 1.5rem;
 }
@@ -2427,12 +2475,15 @@ code {
 
 .btn-pay-pack {
   width: 100%;
-  background: var(--pay-red);
-  color: #fff;
+  background: var(--brand-black);
+  color: #ffffff;
+  border: 1.5px solid #e5e7eb;
 }
 
 .btn-pay-pack:hover {
-  background: var(--pay-red-hover);
+  background: #ffffff;
+  color: var(--brand-black);
+  border-color: #ffffff;
 }
 
 .queue-rules-summary {
@@ -2577,12 +2628,12 @@ code {
 }
 
 .pay-warning-box {
-  background: rgba(225, 29, 72, 0.12);
-  border: 1px solid rgba(225, 29, 72, 0.55);
+  background: rgba(7, 8, 11, 0.72);
+  border: 1px solid rgba(229, 231, 235, 0.38);
   border-radius: 10px;
   padding: 0.75rem 0.9rem;
   font-size: 0.81rem;
-  color: #ffe4e6;
+  color: #f3f4f6;
   display: grid;
   gap: 0.3rem;
 }
@@ -2634,7 +2685,7 @@ code {
   max-width: 260px;
   margin: 0 auto;
   border-radius: 10px;
-  border: 2px solid rgba(225, 29, 72, 0.65);
+  border: 2px solid rgba(229, 231, 235, 0.55);
   background: #f5f6f8;
   display: block;
 }
@@ -2773,9 +2824,9 @@ code {
 }
 
 .view-tab-btn.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--brand-black);
+  border-color: #e5e7eb;
+  color: #ffffff;
 }
 
 .view-tab-btn.is-admin-tab.active {
@@ -2950,22 +3001,24 @@ code {
 }
 
 .btn-partner-cta {
-  background: var(--pay-red);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 6px 18px rgba(225, 29, 72, 0.38);
+  background: var(--brand-black);
+  color: #ffffff;
+  border: 1.5px solid #e5e7eb;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   padding: 0.48rem 1rem;
   font-size: 0.84rem;
 }
 
 .btn-partner-cta:hover {
-  background: var(--pay-red-hover);
-  box-shadow: 0 8px 22px rgba(225, 29, 72, 0.52);
+  background: #ffffff;
+  color: var(--brand-black);
+  border-color: #ffffff;
+  box-shadow: 0 8px 22px rgba(255, 255, 255, 0.16);
 }
 
 .partner-benefits-box {
   background: var(--bg-alt);
-  border: 1px solid rgba(225, 29, 72, 0.35);
+  border: 1px solid rgba(229, 231, 235, 0.28);
   border-radius: 12px;
   padding: 0.9rem 1rem;
   margin-bottom: 0.9rem;

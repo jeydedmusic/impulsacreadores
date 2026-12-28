@@ -58,9 +58,11 @@ const state = {
   oauthToken: "",
   ytUser: null,
   selectedCategory: "Todos",
+  selectedPlatform: "all",
   search: "",
   visibleLimit: PAGE_SIZE,
   activeVideoCreator: null,
+  activeVideoPlatform: "youtube",
   activePaymentOrder: null,
   activePayoutTarget: null,
   selectedAdminPayoutId: "",
@@ -124,6 +126,7 @@ const els = {
   btnFirstMemberJoin: document.getElementById("btnFirstMemberJoin"),
   btnHeroJoin: document.getElementById("btnHeroJoin"),
   emptyState: document.getElementById("emptyState"),
+  platformFilters: document.getElementById("platformFilters"),
   categoryFilters: document.getElementById("categoryFilters"),
   searchInput: document.getElementById("searchInput"),
   btnResetFilters: document.getElementById("btnResetFilters"),
@@ -150,11 +153,17 @@ const els = {
   ownPointsGateMsg: document.getElementById("ownPointsGateMsg"),
   modalUnlockProgressFill: document.getElementById("modalUnlockProgressFill"),
   fName: document.getElementById("fName"),
+  fPlatform: document.getElementById("fPlatform"),
+  fHandleLabel: document.getElementById("fHandleLabel"),
   fHandle: document.getElementById("fHandle"),
+  fChannelUrlLabel: document.getElementById("fChannelUrlLabel"),
   fChannelUrl: document.getElementById("fChannelUrl"),
+  fVideoUrlLabel: document.getElementById("fVideoUrlLabel"),
   fVideoUrl: document.getElementById("fVideoUrl"),
   formThumbPreview: document.getElementById("formThumbPreview"),
   formThumbImg: document.getElementById("formThumbImg"),
+  formThumbLabel: document.getElementById("formThumbLabel"),
+  fTikTokCompensateNote: document.getElementById("fTikTokCompensateNote"),
   fInvitedBy: document.getElementById("fInvitedBy"),
   fRedeemType: document.getElementById("fRedeemType"),
   fRedeemPoints: document.getElementById("fRedeemPoints"),
@@ -312,6 +321,34 @@ function extractYouTubeId(url) {
   } catch {
     return "";
   }
+}
+
+function extractTikTokId(url) {
+  try {
+    const raw = String(url || "").trim();
+    const parsed = new URL(raw);
+    if (!parsed.hostname.toLowerCase().includes("tiktok.com")) return "";
+    const match = parsed.pathname.match(/\/(?:video|photo)\/(\d{10,25})/i);
+    if (match) return match[1];
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+function isTikTokUrl(url) {
+  try {
+    return new URL(String(url || "").trim()).hostname.toLowerCase().includes("tiktok.com");
+  } catch {
+    return String(url || "").toLowerCase().includes("tiktok.com");
+  }
+}
+
+function getCreatorPlatform(c) {
+  if (!c) return "youtube";
+  const raw = String(c.platform || "").trim().toLowerCase();
+  if (raw === "tiktok" || isTikTokUrl(c.videoUrl) || isTikTokUrl(c.channelUrl)) return "tiktok";
+  return "youtube";
 }
 
 function getLightThumbnailUrl(videoUrl) {
@@ -1798,9 +1835,10 @@ function getFilteredCreators() {
 
   const filtered = state.creators.filter((c) => {
     if (isCardFinished(c)) return false;
+    if (state.selectedPlatform !== "all" && getCreatorPlatform(c) !== state.selectedPlatform) return false;
     if (state.selectedCategory !== "Todos" && c.category !== state.selectedCategory) return false;
     if (!q) return true;
-    const haystack = `${c.name} ${c.handle} ${c.category} ${c.pitch} ${c.boostGoal || ""}`.toLowerCase();
+    const haystack = `${c.name} ${c.handle} ${c.category} ${c.pitch} ${c.boostGoal || ""} ${getCreatorPlatform(c)}`.toLowerCase();
     return haystack.includes(q);
   });
 
@@ -1931,7 +1969,9 @@ function renderCreators() {
     const remainingQuota = Math.max(0, Number(creator.boostQuota || 0) - supportsReceived);
     const isBoosted = !founder && (remainingQuota > 0 || Number(creator.boostPoints || 0) > 0);
     const isSupported = founder ? founderVerified : supportedIds.has(creator.id);
-    const hasVideoId = Boolean(extractYouTubeId(creator.videoUrl || ""));
+    const platform = getCreatorPlatform(creator);
+    const isTikTok = platform === "tiktok";
+    const hasVideoId = !isTikTok && Boolean(extractYouTubeId(creator.videoUrl || ""));
 
     let minsLeftBadge = "";
     if (!founder && !vip200 && highTraffic && qInfo?.inActiveWindow && (creator.boostedAt || creator.createdAt)) {
@@ -1958,6 +1998,19 @@ function renderCreators() {
       `;
       thumbBtn.addEventListener("click", () => openVideoModal(creator));
       card.appendChild(thumbBtn);
+    } else if (isTikTok) {
+      const ttStage = document.createElement("div");
+      ttStage.className = "card-founder-stage is-tiktok-stage";
+      ttStage.innerHTML = `
+        <div>
+          <span>🎵 TIKTOK · REPRODUCTOR 15s (+4 PTS)</span>
+          <strong>${escapeHtml(creator.handle)}</strong>
+          <small class="muted" style="display:block;margin-top:0.25rem;">▶ Clic para cargar video de TikTok</small>
+        </div>
+      `;
+      ttStage.style.cursor = "pointer";
+      ttStage.addEventListener("click", () => openVideoModal(creator));
+      card.appendChild(ttStage);
     } else {
       const stage = document.createElement("div");
       stage.className = "card-founder-stage";
@@ -1976,7 +2029,7 @@ function renderCreators() {
     body.className = "card-body";
     body.innerHTML = `
       <div class="card-badges">
-        ${founder ? '<span class="badge badge-collab">Canal Música · +20 Sub / Like / Com. / Vista</span>' : ""}
+        ${founder ? '<span class="badge badge-collab">Canal Música · +20 Sub / Like / Com. / Vista</span>' : isTikTok ? '<span class="badge badge-tiktok">🎵 TikTok · Solo Vistas 15s</span>' : '<span class="badge badge-yt">▶ YouTube</span>'}
         ${vip200 ? '<span class="badge badge-vip">VIP 200 USDT · Sin Límite</span>' : ""}
         ${!founder && qInfo ? `<span class="badge badge-queue-pos">Cola #${qInfo.pos}</span>` : ""}
         ${remainingQuota > 0 ? `<span class="badge badge-founder">⚡ ${remainingQuota} turnos activos</span>` : isBoosted ? '<span class="badge badge-founder">⚡ Impulsado</span>' : ""}
@@ -2000,10 +2053,12 @@ function renderCreators() {
               : "⚡ Ganar Puntos (+20 Sub / +6 / +4)"
             : isSupported
               ? "✓ Vista verificada"
-              : "▶ Ver y Ganar (+4/+6/+4)"}
+              : isTikTok
+                ? "🎵 Ver TikTok 15s (+4 pts)"
+                : "▶ Ver y Ganar (+4/+6/+4)"}
         </button>
-        <a href="${escapeAttr(buildSubscribeUrl(creator.channelUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-channel-sub">
-          ${founder ? "Ir / Suscribirme ↗" : "Ir al Canal ↗"}
+        <a href="${escapeAttr(isTikTok ? (creator.channelUrl || creator.videoUrl) : buildSubscribeUrl(creator.channelUrl))}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-channel-sub">
+          ${founder ? "Ir / Suscribirme ↗" : isTikTok ? "Abrir TikTok ↗" : "Ir al Canal ↗"}
         </a>
       </div>
       <div class="card-utility-row">
@@ -2187,12 +2242,14 @@ function updateRetentionUi(alreadySupported) {
     return;
   }
 
+  const isTikTokMode = state.activeVideoPlatform === "tiktok";
   const isExternalActive = Boolean(
     state.externalOpenedAt > 0 &&
       state.activeVideoCreator &&
       String(state.externalCreatorId) === String(state.activeVideoCreator.id)
   );
   const isPlaying =
+    (isTikTokMode && !document.hidden) ||
     (state.ytPlayer &&
       typeof state.ytPlayer.getPlayerState === "function" &&
       state.ytPlayer.getPlayerState() === 1 &&
@@ -2201,7 +2258,11 @@ function updateRetentionUi(alreadySupported) {
 
   els.retentionTimerText.textContent = isPlaying ? `▶ ${remaining}s` : `⏸ ${remaining}s`;
   if (isExternalActive) {
-    els.retentionLabel.innerHTML = `🎧 Escuchando en tu YouTube conectado: faltan <strong>${remaining}s</strong>`;
+    els.retentionLabel.innerHTML = isTikTokMode
+      ? `🎵 Viendo en TikTok: faltan <strong>${remaining}s</strong>`
+      : `🎧 Escuchando en tu YouTube conectado: faltan <strong>${remaining}s</strong>`;
+  } else if (isTikTokMode) {
+    els.retentionLabel.innerHTML = `🎵 Reproductor TikTok activo (límite 15s): faltan <strong>${remaining}s</strong>`;
   } else {
     els.retentionLabel.innerHTML = isPlaying
       ? `▶ Reproduciendo en vivo: faltan <strong>${remaining}s</strong>`
@@ -2226,6 +2287,10 @@ function ensureWatchLoopRunning(alreadySupported) {
       if (externalSec > state.watchElapsed) {
         state.watchElapsed = Math.min(WATCH_SECONDS, externalSec);
       }
+    } else if (state.activeVideoPlatform === "tiktok") {
+      if (!document.hidden) {
+        state.watchElapsed = Math.min(WATCH_SECONDS, state.watchElapsed + 1);
+      }
     } else if (state.ytPlayer && typeof state.ytPlayer.getPlayerState === "function") {
       const playing = state.ytPlayer.getPlayerState() === 1 && !document.hidden;
       if (playing) {
@@ -2245,14 +2310,36 @@ function ensureWatchLoopRunning(alreadySupported) {
   }, 1000);
 }
 
-async function startVerifiedVideoPlayer(videoId, alreadySupported) {
+async function startVerifiedVideoPlayer(videoId, alreadySupported, platform = "youtube", creator = null) {
   stopWatchTimer();
+  state.activeVideoPlatform = platform;
   state.watchElapsed = 0;
   state.lastMediaTime = 0;
   state.externalOpenedAt = 0;
   state.externalCreatorId = "";
   els.ytPlayerMount.innerHTML = "";
+  if (els.videoPlayerWrap) {
+    els.videoPlayerWrap.classList.toggle("is-tiktok-frame", platform === "tiktok");
+  }
   updateRetentionUi(alreadySupported);
+
+  if (platform === "tiktok") {
+    const ttId = extractTikTokId(creator?.videoUrl || "");
+    if (ttId) {
+      if (els.videoPlayerWrap) els.videoPlayerWrap.classList.remove("hidden");
+      const iframe = document.createElement("iframe");
+      iframe.src = `https://www.tiktok.com/embed/v2/${ttId}?lang=es`;
+      iframe.allow = "autoplay; encrypted-media; fullscreen";
+      iframe.allowFullscreen = true;
+      iframe.title = `Video de TikTok de ${creator?.name || ""}`;
+      els.ytPlayerMount.appendChild(iframe);
+    } else {
+      if (els.videoPlayerWrap) els.videoPlayerWrap.classList.add("hidden");
+      els.retentionLabel.textContent = "🎵 Abre el enlace corto en TikTok para reproducir 15s y volver a reclamar.";
+    }
+    ensureWatchLoopRunning(alreadySupported);
+    return;
+  }
 
   if (!videoId) {
     if (els.videoPlayerWrap) els.videoPlayerWrap.classList.add("hidden");
@@ -2283,27 +2370,35 @@ async function startVerifiedVideoPlayer(videoId, alreadySupported) {
 
 function openVideoModal(creator) {
   state.activeVideoCreator = creator;
-  const videoId = extractYouTubeId(creator.videoUrl || "");
+  const platform = getCreatorPlatform(creator);
+  const isTikTok = platform === "tiktok";
+  const videoId = isTikTok ? extractTikTokId(creator.videoUrl || "") : extractYouTubeId(creator.videoUrl || "");
   const isFounder = isFounderEntry(creator);
   const alreadySupported = loadWallet().supportedIdsToday.includes(creator.id);
+  const verifyBox = document.getElementById("videoApiVerifyBox");
 
   els.videoModalTitle.textContent = `${creator.name} (${creator.handle})`;
   els.videoModalSubtitle.textContent = creator.pitch || "";
   els.videoYoutubeLink.href = safeHttpUrl(creator.videoUrl || creator.channelUrl);
-  els.videoYoutubeLink.textContent = videoId ? "Abrir Video en YouTube ↗" : "Abrir Canal en YouTube ↗";
+  els.videoYoutubeLink.textContent = isTikTok
+    ? "Abrir Video en TikTok ↗"
+    : videoId
+      ? "Abrir Video en YouTube ↗"
+      : "Abrir Canal en YouTube ↗";
   if (els.videoVerifyStatus) els.videoVerifyStatus.classList.add("hidden");
+  if (verifyBox) verifyBox.classList.toggle("hidden", isTikTok);
 
   if (els.btnVerifySubAction) {
-    els.btnVerifySubAction.classList.toggle("hidden", !isFounder);
+    els.btnVerifySubAction.classList.toggle("hidden", isTikTok || !isFounder);
     const subOk = loadFounderSubState().verified;
     els.btnVerifySubAction.textContent = subOk ? "✓ Suscripción Verificada (+20 pts)" : "🔔 Verificar Suscripción (+20 pts)";
     els.btnVerifySubAction.disabled = subOk;
   }
-  if (els.btnVerifyComment) els.btnVerifyComment.classList.toggle("hidden", !videoId);
-  if (els.btnVerifyLike) els.btnVerifyLike.classList.toggle("hidden", !videoId);
+  if (els.btnVerifyComment) els.btnVerifyComment.classList.toggle("hidden", isTikTok || !videoId);
+  if (els.btnVerifyLike) els.btnVerifyLike.classList.toggle("hidden", isTikTok || !videoId);
 
   els.videoModal.classList.remove("hidden");
-  startVerifiedVideoPlayer(videoId, alreadySupported);
+  startVerifiedVideoPlayer(videoId, alreadySupported, platform, creator);
 }
 
 function closeModal(modalId) {
@@ -2313,8 +2408,37 @@ function closeModal(modalId) {
   if (modalId === "videoModal") {
     stopWatchTimer();
     els.ytPlayerMount.innerHTML = "";
+    if (els.videoPlayerWrap) els.videoPlayerWrap.classList.remove("is-tiktok-frame");
     state.activeVideoCreator = null;
   }
+}
+
+function syncJoinPlatformUi() {
+  const platform = String(els.fPlatform?.value || "youtube").toLowerCase();
+  const isTikTok = platform === "tiktok";
+  if (els.fHandleLabel) els.fHandleLabel.textContent = isTikTok ? "Usuario de TikTok (@usuario) *" : "Handle (@usuario) *";
+  if (els.fHandle) els.fHandle.placeholder = isTikTok ? "@tutiktok" : "@tucanal";
+  if (els.fChannelUrlLabel) els.fChannelUrlLabel.textContent = isTikTok ? "Enlace de tu perfil de TikTok *" : "Enlace de tu canal de YouTube *";
+  if (els.fChannelUrl) els.fChannelUrl.placeholder = isTikTok ? "https://www.tiktok.com/@tutiktok" : "https://www.youtube.com/@tucanal";
+  if (els.fVideoUrlLabel) els.fVideoUrlLabel.textContent = isTikTok ? "Enlace del video de TikTok *" : "Enlace de tu video destacado *";
+  if (els.fVideoUrl) els.fVideoUrl.placeholder = isTikTok ? "https://www.tiktok.com/@usuario/video/741..." : "https://www.youtube.com/watch?v=...";
+  if (els.formVideoError) {
+    els.formVideoError.textContent = isTikTok
+      ? "⚠ Pega un enlace válido de video de TikTok (ej. https://www.tiktok.com/@usuario/video/123... o vm.tiktok.com/...)."
+      : "⚠ Pega el enlace de un video específico (watch?v=..., youtu.be/... o /shorts/...), no el enlace general del canal.";
+  }
+  if (els.fTikTokCompensateNote) els.fTikTokCompensateNote.classList.toggle("hidden", !isTikTok);
+  if (els.fRedeemType) {
+    els.fRedeemType.innerHTML = isTikTok
+      ? '<option value="1|Vistas TikTok 15s">🎵 Vistas TikTok 15s (1 pt c/u · Doble rendimiento)</option>'
+      : [
+          '<option value="2|Vistas Reales">👁️ Vistas Reales YouTube (2 pts c/u)</option>',
+          '<option value="3|Likes Reales">👍 Likes Reales YouTube (3 pts c/u)</option>',
+          '<option value="5|Comentarios Reales">💬 Comentarios Reales YouTube (5 pts c/u)</option>',
+          '<option value="10|Suscriptores Afines">🔔 Suscriptores Afines YouTube (10 pts c/u)</option>',
+        ].join("");
+  }
+  updateFormRedeemPreview();
 }
 
 function getFormRedeemCalc() {
@@ -2357,12 +2481,13 @@ function updateFormRedeemPreview() {
   }
 
   const { unitCost, label, requestedPts, units, usedPts, leftoverPts } = getFormRedeemCalc();
+  const minPts = String(els.fPlatform?.value || "youtube").toLowerCase() === "tiktok" ? 1 : 2;
 
   if (requestedPts === 0) {
     if (!founderBypass) {
       els.fRedeemEquivalence.className = "form-eq-preview is-error";
       els.fRedeemEquivalence.innerHTML =
-        "⚠ Para publicar tu ficha debes aplicar al menos <strong>2 puntos</strong> (ej. 10 o 20 pts). Solo el Administrador puede publicar sin puntos.";
+        `⚠ Para publicar tu ficha debes aplicar al menos <strong>${minPts} punto${minPts > 1 ? "s" : ""}</strong> (ej. 10 o 20 pts). Solo el Administrador puede publicar sin puntos.`;
       return;
     }
     els.fRedeemEquivalence.className = "form-eq-preview";
@@ -2400,6 +2525,7 @@ function openJoinModal() {
     els.fRedeemPoints.value = String(defaultPts);
   }
   updateOwnPointsGateUi();
+  syncJoinPlatformUi();
   updateFormRedeemPreview();
   els.joinModal.classList.remove("hidden");
 }
@@ -2723,6 +2849,7 @@ function openPaymentModal(pack) {
   }
 
   const viewsEq = Math.floor(pack.points / 2);
+  const tiktokViewsEq = pack.points;
   const likesEq = Math.floor(pack.points / 3);
   const commentsEq = Math.floor(pack.points / 5);
   const permanencyRule = pack.vip
@@ -2731,9 +2858,9 @@ function openPaymentModal(pack) {
 
   if (els.payBreakdownBox) {
     els.payBreakdownBox.innerHTML = `
-      <div><strong>Desglose de ${pack.points.toLocaleString("es")} puntos:</strong></div>
-      <div>• Suscriptores (10 pts c/u): hasta <strong>${pack.subsEq.toLocaleString("es")} suscriptores</strong></div>
-      <div>• Comentarios (5 pts c/u): hasta <strong>${commentsEq.toLocaleString("es")} comentarios</strong> · Likes (3 pts c/u): hasta <strong>${likesEq.toLocaleString("es")}</strong> · Vistas (2 pts): <strong>${viewsEq.toLocaleString("es")}</strong></div>
+      <div><strong>Desglose de ${pack.points.toLocaleString("es")} puntos (elige YouTube o TikTok al crear tu ficha):</strong></div>
+      <div>• <strong>YouTube:</strong> hasta <strong>${pack.subsEq.toLocaleString("es")} suscriptores</strong> (10 pts) · <strong>${commentsEq.toLocaleString("es")} comentarios</strong> (5 pts) · <strong>${likesEq.toLocaleString("es")} likes</strong> (3 pts) · <strong>${viewsEq.toLocaleString("es")} vistas</strong> (2 pts)</div>
+      <div>• <strong>TikTok (Solo Vistas 15s · Doble rendimiento):</strong> hasta <strong>${tiktokViewsEq.toLocaleString("es")} vistas reales</strong> (1 pt c/u para compensar que no incluye likes ni comentarios)</div>
       <div style="margin-top:0.25rem;color:var(--text);">${permanencyRule}</div>
     `;
   }
@@ -4314,9 +4441,41 @@ function bindEvents() {
     els.btnVerifyLike.addEventListener("click", () => runVideoActionVerification({ checkComment: false, checkLike: true }));
   }
 
+  if (els.fPlatform) {
+    els.fPlatform.addEventListener("change", () => {
+      syncJoinPlatformUi();
+      if (els.fVideoUrl) els.fVideoUrl.dispatchEvent(new Event("input"));
+    });
+  }
+
   if (els.fVideoUrl) {
     els.fVideoUrl.addEventListener("input", () => {
       const val = els.fVideoUrl.value.trim();
+      if (isTikTokUrl(val) && els.fPlatform && els.fPlatform.value !== "tiktok") {
+        els.fPlatform.value = "tiktok";
+        syncJoinPlatformUi();
+      }
+      const isTikTok = String(els.fPlatform?.value || "youtube").toLowerCase() === "tiktok" || isTikTokUrl(val);
+      if (isTikTok) {
+        const ttId = extractTikTokId(val);
+        if (ttId || isTikTokUrl(val)) {
+          if (els.formThumbImg) els.formThumbImg.classList.add("hidden");
+          if (els.formThumbLabel) {
+            els.formThumbLabel.textContent = ttId
+              ? `✓ Video de TikTok detectado (ID ${ttId} · Listo para reproductor de 15s)`
+              : "✓ Enlace de TikTok detectado (se abrirá para conteo de 15s)";
+          }
+          els.formThumbPreview.classList.remove("hidden");
+          if (els.formVideoError) els.formVideoError.classList.add("hidden");
+        } else {
+          els.formThumbPreview.classList.add("hidden");
+          if (els.formVideoError) els.formVideoError.classList.toggle("hidden", val.length < 8);
+        }
+        return;
+      }
+
+      if (els.formThumbImg) els.formThumbImg.classList.remove("hidden");
+      if (els.formThumbLabel) els.formThumbLabel.textContent = "✓ Miniatura detectada automáticamente";
       const id = extractYouTubeId(val);
       if (id && /^[a-zA-Z0-9_-]{11}$/.test(id)) {
         els.formThumbImg.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
@@ -4397,18 +4556,38 @@ function bindEvents() {
     renderCreators();
   });
 
+  if (els.platformFilters) {
+    els.platformFilters.querySelectorAll(".chip[data-platform]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.selectedPlatform = btn.getAttribute("data-platform") || "all";
+        state.visibleLimit = PAGE_SIZE;
+        els.platformFilters.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === btn));
+        renderCreators();
+      });
+    });
+  }
+
   els.btnResetFilters.addEventListener("click", () => {
     state.selectedCategory = "Todos";
+    state.selectedPlatform = "all";
     state.search = "";
     state.visibleLimit = PAGE_SIZE;
     els.searchInput.value = "";
+    if (els.platformFilters) {
+      els.platformFilters.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.getAttribute("data-platform") === "all"));
+    }
     renderCategories();
     renderCreators();
   });
 
   els.btnMarkSupported.addEventListener("click", async () => {
     if (!state.activeVideoCreator || els.btnMarkSupported.disabled || state.watchElapsed < WATCH_SECONDS) return;
-    const videoId = extractYouTubeId(state.activeVideoCreator.videoUrl || "");
+    const isTikTok = getCreatorPlatform(state.activeVideoCreator) === "tiktok";
+    const ytId = extractYouTubeId(state.activeVideoCreator.videoUrl || "");
+    const ttId = extractTikTokId(state.activeVideoCreator.videoUrl || "");
+    const videoId = isTikTok
+      ? (ttId ? `tt_${ttId}` : state.activeVideoCreator.id)
+      : (ytId || state.activeVideoCreator.id);
     const activeHandle = state.ytUser?.handle || loadUserHandle();
 
     if (state.creatorsApiUrl && (activeHandle || state.oauthToken)) {
@@ -4482,20 +4661,34 @@ function bindEvents() {
     }
 
     const videoUrlVal = String(formData.get("videoUrl") || "").trim();
-    const videoIdCheck = extractYouTubeId(videoUrlVal);
-    if (!videoIdCheck || !/^[a-zA-Z0-9_-]{11}$/.test(videoIdCheck)) {
-      if (els.formVideoError) els.formVideoError.classList.remove("hidden");
-      showToast("Pega el enlace de un video específico de YouTube (11 caracteres de ID).");
-      return;
+    const chosenPlatform = (String(formData.get("platform") || "youtube").toLowerCase() === "tiktok" || isTikTokUrl(videoUrlVal))
+      ? "tiktok"
+      : "youtube";
+    const isTikTokCard = chosenPlatform === "tiktok";
+
+    if (isTikTokCard) {
+      if (!isTikTokUrl(videoUrlVal)) {
+        if (els.formVideoError) els.formVideoError.classList.remove("hidden");
+        showToast("Pega un enlace válido de video de TikTok.");
+        return;
+      }
+    } else {
+      const videoIdCheck = extractYouTubeId(videoUrlVal);
+      if (!videoIdCheck || !/^[a-zA-Z0-9_-]{11}$/.test(videoIdCheck)) {
+        if (els.formVideoError) els.formVideoError.classList.remove("hidden");
+        showToast("Pega el enlace de un video específico de YouTube (11 caracteres de ID).");
+        return;
+      }
     }
     if (els.formVideoError) els.formVideoError.classList.add("hidden");
 
     saveUserHandle(handle);
 
+    const minPtsRequired = isTikTokCard ? 1 : 2;
     const { unitCost, label, requestedPts, units, usedPts } = getFormRedeemCalc();
-    if (!founderBypass && (requestedPts <= 0 || usedPts < 2 || units === 0)) {
+    if (!founderBypass && (requestedPts <= 0 || usedPts < minPtsRequired || units === 0)) {
       updateFormRedeemPreview();
-      showToast(`Debes aplicar al menos 2 puntos disponibles (ej. ${unitCost} pts para 1 ${label}). Solo el Admin publica sin puntos.`);
+      showToast(`Debes aplicar al menos ${minPtsRequired} punto(s) disponibles (ej. ${unitCost} pt para 1 ${label}). Solo el Admin publica sin puntos.`);
       return;
     }
     if (requestedPts > 0 && units === 0) {
@@ -4513,10 +4706,13 @@ function bindEvents() {
       ? `${units} ${label}`
       : founderBypass
         ? "Prioridad Administrador #1"
-        : "Vistas, Likes, Comentarios y Suscriptores";
+        : isTikTokCard
+          ? "Vistas Reales TikTok (15s)"
+          : "Vistas, Likes, Comentarios y Suscriptores";
 
     const newEntry = {
       id: founderBypass ? `admin-${Date.now()}` : `creator-${Date.now()}`,
+      platform: chosenPlatform,
       name: String(formData.get("name") || "").trim(),
       handle,
       category: String(formData.get("category") || "Música y Producción"),
@@ -4614,6 +4810,7 @@ function bindEvents() {
     els.formThumbPreview.classList.add("hidden");
     els.joinForm.reset();
     updateOwnPointsGateUi();
+    syncJoinPlatformUi();
     updateFormRedeemPreview();
   });
 

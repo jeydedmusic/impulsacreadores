@@ -63,7 +63,8 @@ const HEADERS = [
   "OrderCost",
   "OrderQuota",
   "OrderStartSupports",
-  "IsVip200"
+  "IsVip200",
+  "Platform"
 ];
 
 const VERIFY_HEADERS = [
@@ -1322,6 +1323,10 @@ function doGet() {
       goalStr.indexOf("Orden cerrada") === 0 ||
       goalStr.indexOf("Tiempo 30m cumplido") === 0;
 
+    const videoStr = String(r[6] || "").trim();
+    const rawPlatform = String(r[23] || "").trim().toLowerCase();
+    const platform = rawPlatform || (videoStr.toLowerCase().indexOf("tiktok.com") !== -1 ? "tiktok" : "youtube");
+
     creators.push({
       id: String(r[0] || "sheet-" + (i + 1)),
       createdAt: String(r[1] || "").trim(),
@@ -1329,7 +1334,7 @@ function doGet() {
       handle: handleStr,
       category: String(r[4] || "Música y Producción").trim(),
       channelUrl: String(r[5] || "").trim(),
-      videoUrl: String(r[6] || "").trim(),
+      videoUrl: videoStr,
       pitch: String(r[7] || "").trim(),
       openToCollab: String(r[8] || "").toLowerCase() === "si" || r[8] === true,
       invitedBy: String(r[9] || "").trim(),
@@ -1346,6 +1351,7 @@ function doGet() {
       orderQuota: Number(r[20] || 0),
       orderStartSupports: Number(r[21] || 0),
       isVip200: String(r[22] || "").toLowerCase() === "si" || r[22] === true,
+      platform: platform,
       orderFinished: isFinished
     });
   }
@@ -1635,6 +1641,9 @@ function doPost(e) {
       const redeemReq = payload.redeem || null;
       const reqCost = redeemReq ? Math.max(0, Number(redeemReq.cost || 0)) : 0;
       const reqQuota = redeemReq ? Math.max(0, Number(redeemReq.quota || 0)) : 0;
+      const videoNorm = String(c.videoUrl || "").trim().toLowerCase();
+      const cardPlatform = (String(c.platform || "").toLowerCase() === "tiktok" || videoNorm.indexOf("tiktok.com") !== -1) ? "tiktok" : "youtube";
+      const minOrderPts = cardPlatform === "tiktok" ? 1 : 2;
 
       if (!isFounderSubmission) {
         if (serverOwnPoints < 20 && !hasPaidPack) {
@@ -1643,11 +1652,11 @@ function doPost(e) {
             error: "Reúne primero 20 puntos propios en la vitrina (o un paquete USDT). Solo el Administrador publica sin puntos."
           });
         }
-        if (serverBalance < 2 || reqCost < 2 || reqQuota <= 0 || reqCost > serverBalance) {
+        if (serverBalance < minOrderPts || reqCost < minOrderPts || reqQuota <= 0 || reqCost > serverBalance) {
           return jsonResponse({
             ok: false,
             balance: serverBalance,
-            error: "Necesitas puntos disponibles y aplicar al menos 2 pts para publicar tu ficha (disponibles: " + serverBalance + " pts)."
+            error: "Necesitas puntos disponibles y aplicar al menos " + minOrderPts + " pt(s) para publicar tu ficha (disponibles: " + serverBalance + " pts)."
           });
         }
       }
@@ -1655,7 +1664,6 @@ function doPost(e) {
       const rows = sheet.getDataRange().getValues();
       const formattedHandle = "@" + handleClean;
       const nowIso = new Date().toISOString();
-      const videoNorm = String(c.videoUrl).trim().toLowerCase();
 
       if (isFounderSubmission) {
         for (let i = 1; i < rows.length; i++) {
@@ -1750,7 +1758,8 @@ function doPost(e) {
         initCost,
         initQuota,
         0,
-        isVipCard ? "si" : "no"
+        isVipCard ? "si" : "no",
+        cardPlatform
       ]);
 
       // Bono silencioso al fundador: +10 puntos por cada nuevo creador que entra a la comunidad
