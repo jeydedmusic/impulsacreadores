@@ -614,14 +614,20 @@
               </div>
 
               <form id="affBinanceForm" class="join-form">
-                <div class="form-row">
-                  <label for="affEditBep20">Tu Billetera USDT (Red BEP-20 para retiros semanales)</label>
-                  <input id="affEditBep20" type="text" placeholder="0x..." />
+                <div class="form-grid-2">
+                  <div class="form-row">
+                    <label for="affEditBep20">Tu Billetera USDT (Solo Red BNB Smart Chain / BEP-20) *</label>
+                    <input id="affEditBep20" type="text" placeholder="0x..." />
+                  </div>
+                  <div class="form-row">
+                    <label for="affPayoutAmount">Monto a retirar en USDT (Mín. 20 USDT · Máx. tu saldo)</label>
+                    <input id="affPayoutAmount" type="number" step="0.01" min="20" placeholder="Ej. 20.00" />
+                  </div>
                 </div>
                 <div class="admin-controls-row">
                   <button type="submit" class="btn btn-secondary">Guardar Billetera BEP-20</button>
                   <button id="btnAffRequestPayout" type="button" class="btn btn-pay-pack" style="width:auto;">
-                    Solicitar Retiro Manual (Mín. 20 USDT)
+                    Solicitar Retiro (Mín. 20 USDT)
                   </button>
                 </div>
               </form>
@@ -778,21 +784,51 @@
           </div>
 
           <div class="admin-card" style="margin-bottom:1.25rem;">
-            <h3 style="margin:0;font-size:1rem;">Solicitudes de Retiro y Comprobantes de Pago (Socios)</h3>
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;">
+              <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+                <h3 style="margin:0;font-size:1rem;">Bandeja de Solicitudes de Retiro (En espera de validación)</h3>
+                <span id="adminPendingCountBadge" class="badge badge-processing">0 pendientes</span>
+              </div>
+              <button id="btnAdminPaySelected" type="button" class="btn btn-confirm-paid" disabled>
+                Pagar
+              </button>
+            </div>
+            <p class="muted" style="margin:0;font-size:0.8rem;">
+              Marca el cuadrito (checkbox) a la izquierda de una solicitud pendiente para activar el botón <strong>Pagar</strong>.
+            </p>
             <div class="admin-table-wrap">
               <table class="admin-table">
                 <thead>
                   <tr>
-                    <th>Fecha</th>
+                    <th style="width:38px;">Sel.</th>
+                    <th>Socio / Perfil</th>
+                    <th>Red</th>
+                    <th>Billetera BEP-20</th>
+                    <th>Monto Solicitado</th>
+                    <th>Estado</th>
+                    <th style="text-align:right;">Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="adminPendingPayoutsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="admin-card" style="margin-bottom:1.25rem;">
+            <h3 style="margin:0;font-size:1rem;">Historial de Pagos a Socios</h3>
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Fecha de Pago</th>
                     <th>Socio</th>
                     <th>Monto</th>
                     <th>Billetera BEP-20</th>
-                    <th>Comprobante / Nota</th>
+                    <th>TX Hash / Nota</th>
                     <th>Estado</th>
-                    <th>Acción</th>
                   </tr>
                 </thead>
-                <tbody id="adminPayoutsBody"></tbody>
+                <tbody id="adminPaidPayoutsBody"></tbody>
               </table>
             </div>
           </div>
@@ -967,8 +1003,8 @@
     <div class="modal-content">
       <div class="modal-header">
         <div>
-          <h3 id="adminMarkPaidTitle">Registrar Pago Manual al Socio</h3>
-          <span class="muted modal-subtitle">Carga el comprobante para que el socio vea "Pagado" en verde en su panel.</span>
+          <h3 id="adminMarkPaidTitle">Confirmar Pago al Socio</h3>
+          <span class="muted modal-subtitle">Los datos del socio, billetera y monto están bloqueados (solo lectura) para evitar errores.</span>
         </div>
         <button class="modal-close" type="button" data-close="adminMarkPaidModal" aria-label="Cerrar">✕</button>
       </div>
@@ -977,21 +1013,21 @@
 
       <form id="adminMarkPaidForm" class="join-form">
         <div class="form-row">
-          <label for="adminPaidAmount">Monto enviado en USDT *</label>
-          <input id="adminPaidAmount" type="number" step="0.01" min="0.01" required />
+          <label for="adminPaidAmount">Monto exacto solicitado (USDT · Solo lectura)</label>
+          <input id="adminPaidAmount" type="text" readonly disabled class="readonly-locked-input" />
         </div>
         <div class="form-row">
-          <label for="adminPaidTxHash">Hash TxID BEP-20 o ID de pago *</label>
-          <input id="adminPaidTxHash" type="text" required placeholder="Ej. 0x... o ID de transferencia Binance" />
+          <label for="adminPaidTxHash">Hash de transacción TX Hash / BEP-20 (Opcional)</label>
+          <input id="adminPaidTxHash" type="text" placeholder="Opcional: pega el 0x... o ID de Binance si deseas guardarlo" />
         </div>
         <div class="form-row">
-          <label for="adminPaidNote">Nota / Detalle para el socio (opcional)</label>
-          <input id="adminPaidNote" type="text" placeholder="Ej. Pago semanal enviado vía red BEP-20" />
+          <label for="adminPaidNote">Nota para el socio (Opcional)</label>
+          <input id="adminPaidNote" type="text" placeholder="Ej. Transferencia enviada vía BNB Smart Chain BEP-20" />
         </div>
         <div id="adminMarkPaidFeedback" class="api-verify-status hidden" aria-live="polite"></div>
         <div class="form-actions" style="justify-content:flex-end;gap:0.5rem;">
           <button type="button" class="btn btn-secondary" data-close="adminMarkPaidModal">Cancelar</button>
-          <button type="submit" class="btn btn-confirm-paid">Confirmar y Marcar como Pagado</button>
+          <button id="btnAdminConfirmPaid" type="submit" class="btn btn-confirm-paid">Confirmar pago</button>
         </div>
       </form>
     </div>

@@ -2072,9 +2072,44 @@ code {
 }
 
 .badge-paid {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   background: rgba(16, 185, 129, 0.18);
   color: #6ee7b7;
   border: 1px solid rgba(16, 185, 129, 0.55);
+}
+
+.status-dot-green {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.85);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.btn:disabled,
+.btn[disabled] {
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+  filter: grayscale(0.45);
+}
+
+.admin-payout-check {
+  width: 17px;
+  height: 17px;
+  accent-color: #10b981;
+  cursor: pointer;
+}
+
+.readonly-locked-input {
+  background: var(--bg) !important;
+  color: var(--text) !important;
+  opacity: 0.88;
+  cursor: not-allowed;
 }
 
 .badge-queue-pos {

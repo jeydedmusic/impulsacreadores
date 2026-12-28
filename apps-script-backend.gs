@@ -1739,26 +1739,33 @@ function doPost(e) {
           const bep20 = String(aRows[i][2] || "").trim();
           const curReqAt = String(aRows[i][11] || "").trim();
           const curStatus = String(aRows[i][17] || "");
-          if (curReqAt || curStatus === "processing") {
+          if (curReqAt || curStatus === "pending_validation" || curStatus === "processing") {
             return jsonResponse({
-              ok: true,
+              ok: false,
               alreadyProcessing: true,
-              status: "processing",
+              status: "pending_validation",
               balanceUsdt: bal,
-              partnerRecord: getPartnerRowObj(handle),
-              partnerPayouts: getAffiliatePayoutsServer(handle)
+              error: "Ya tienes una solicitud En espera de validación."
             });
           }
-          if (bal < 20) return jsonResponse({ ok: false, error: "Mínimo de retiro: 20 USDT." });
+          if (bal < 20) return jsonResponse({ ok: false, error: "Tu saldo disponible es $" + bal.toFixed(2) + " USDT. Mínimo de retiro: 20 USDT." });
+          const reqRaw = Number(payload.amountUsdt || bal);
+          const reqAmount = Math.round(reqRaw * 100) / 100;
+          if (!reqAmount || reqAmount < 20) {
+            return jsonResponse({ ok: false, error: "El monto mínimo de retiro es 20.00 USDT." });
+          }
+          if (reqAmount > bal + 0.001) {
+            return jsonResponse({ ok: false, error: "El monto solicitado ($" + reqAmount.toFixed(2) + ") supera tu saldo disponible ($" + bal.toFixed(2) + " USDT)." });
+          }
           if (!/^0x[a-fA-F0-9]{40}$/.test(bep20)) {
             return jsonResponse({ ok: false, error: "Guarda una billetera BEP-20 válida antes de solicitar." });
           }
           const nowIso = new Date().toISOString();
           const payoutId = "PAYOUT-" + Date.now();
-          const defaultNote = "Solicitud en revisión · Entrega en mínimo 24 horas";
+          const defaultNote = "En espera de validación · Plazo mínimo 24 horas";
           aSheet.getRange(i + 1, 12).setValue(nowIso);
-          aSheet.getRange(i + 1, 18).setValue("processing");
-          aSheet.getRange(i + 1, 19).setValue(bal);
+          aSheet.getRange(i + 1, 18).setValue("pending_validation");
+          aSheet.getRange(i + 1, 19).setValue(reqAmount);
           aSheet.getRange(i + 1, 20).setValue("");
           aSheet.getRange(i + 1, 21).setValue(defaultNote);
 
@@ -1767,8 +1774,8 @@ function doPost(e) {
             String(aRows[i][0]),
             String(aRows[i][1]),
             bep20,
-            bal,
-            "processing",
+            reqAmount,
+            "pending_validation",
             nowIso,
             "",
             "",
@@ -1777,15 +1784,15 @@ function doPost(e) {
 
           return jsonResponse({
             ok: true,
-            status: "processing",
+            status: "pending_validation",
             balanceUsdt: bal,
             payoutRecord: {
               payoutId: payoutId,
               handle: String(aRows[i][0]),
               name: String(aRows[i][1]),
               bep20Wallet: bep20,
-              amountUsdt: bal,
-              status: "processing",
+              amountUsdt: reqAmount,
+              status: "pending_validation",
               requestedAt: nowIso,
               paidAt: "",
               txHash: "",
@@ -1928,66 +1935,65 @@ function doPost(e) {
       const handle = normalizeHandle(payload.handle || "");
       const payoutId = String(payload.payoutId || "").trim();
       const txHash = String(payload.txHash || "").trim();
-      const note = String(payload.note || "Pago manual USDT BEP-20 enviado").trim();
+      const note = String(payload.note || "Pago confirmado por el administrador vía BEP-20").trim();
+      const poSheet = getPayoutsSheet();
+      const poRows = poSheet.getDataRange().getValues();
+      let targetRowIdx = -1;
+
+      for (let k = poRows.length - 1; k >= 1; k--) {
+        const st = String(poRows[k][5] || "");
+        const matchId = payoutId && String(poRows[k][0] || "") === payoutId;
+        if (matchId) {
+          if (st === "paid") {
+            return jsonResponse({ ok: false, alreadyPaid: true, error: "Esta solicitud ya fue pagada anteriormente." });
+          }
+          targetRowIdx = k + 1;
+          break;
+        }
+        if (!payoutId && normalizeHandle(poRows[k][1]) === handle && (st === "pending_validation" || st === "processing")) {
+          targetRowIdx = k + 1;
+          break;
+        }
+      }
+
+      if (targetRowIdx === -1) {
+        return jsonResponse({ ok: false, error: "No existe una solicitud pendiente activa para este socio." });
+      }
+
+      const poRow = poRows[targetRowIdx - 1];
+      const lockedAmount = Math.round(Number(poRow[4] || 0) * 100) / 100;
+      const effHandle = normalizeHandle(poRow[1] || handle);
       const aSheet = getAffiliatesSheet();
       const aRows = aSheet.getDataRange().getValues();
+
       for (let i = 1; i < aRows.length; i++) {
-        if (normalizeHandle(aRows[i][0]) === handle) {
+        if (normalizeHandle(aRows[i][0]) === effHandle) {
           const bal = Number(aRows[i][8] || 0);
-          const requestedAmt = Number(aRows[i][18] || bal || 0);
-          const paidAmount = Math.max(0.01, Number(payload.amountUsdt || requestedAmt || bal || 0));
-          const remainingBal = Math.max(0, bal - paidAmount);
+          if (lockedAmount <= 0 || lockedAmount > bal + 0.01) {
+            return jsonResponse({ ok: false, error: "Saldo insuficiente o solicitud inválida (posible doble procesamiento)." });
+          }
+          const remainingBal = Math.max(0, Math.round((bal - lockedAmount) * 100) / 100);
           const prevPaid = Number(aRows[i][15] || 0);
           const nowIso = new Date().toISOString();
-          const reqIso = String(aRows[i][11] || nowIso);
 
           aSheet.getRange(i + 1, 9).setValue(remainingBal);
           aSheet.getRange(i + 1, 12).setValue("");
-          aSheet.getRange(i + 1, 16).setValue(prevPaid + paidAmount);
+          aSheet.getRange(i + 1, 16).setValue(Math.round((prevPaid + lockedAmount) * 100) / 100);
           aSheet.getRange(i + 1, 17).setValue(nowIso);
           aSheet.getRange(i + 1, 18).setValue("paid");
-          aSheet.getRange(i + 1, 19).setValue(paidAmount);
+          aSheet.getRange(i + 1, 19).setValue(lockedAmount);
           aSheet.getRange(i + 1, 20).setValue(txHash);
           aSheet.getRange(i + 1, 21).setValue(note);
 
-          const poSheet = getPayoutsSheet();
-          const poRows = poSheet.getDataRange().getValues();
-          let updatedRow = -1;
-          for (let k = poRows.length - 1; k >= 1; k--) {
-            const matchId = payoutId && String(poRows[k][0] || "") === payoutId;
-            const matchHandleProc = normalizeHandle(poRows[k][1]) === handle && String(poRows[k][5] || "") === "processing";
-            if (matchId || matchHandleProc) {
-              updatedRow = k + 1;
-              break;
-            }
-          }
-          let finalPayoutId = payoutId || ("PAYOUT-" + Date.now());
-          if (updatedRow !== -1) {
-            finalPayoutId = String(poRows[updatedRow - 1][0] || finalPayoutId);
-            poSheet.getRange(updatedRow, 5).setValue(paidAmount);
-            poSheet.getRange(updatedRow, 6).setValue("paid");
-            poSheet.getRange(updatedRow, 8).setValue(nowIso);
-            poSheet.getRange(updatedRow, 9).setValue(txHash);
-            poSheet.getRange(updatedRow, 10).setValue(note);
-          } else {
-            poSheet.appendRow([
-              finalPayoutId,
-              String(aRows[i][0]),
-              String(aRows[i][1]),
-              String(aRows[i][2]),
-              paidAmount,
-              "paid",
-              reqIso,
-              nowIso,
-              txHash,
-              note
-            ]);
-          }
+          poSheet.getRange(targetRowIdx, 6).setValue("paid");
+          poSheet.getRange(targetRowIdx, 8).setValue(nowIso);
+          poSheet.getRange(targetRowIdx, 9).setValue(txHash);
+          poSheet.getRange(targetRowIdx, 10).setValue(note);
 
           return jsonResponse({
             ok: true,
-            paidAmount: paidAmount,
-            partnerRecord: getPartnerRowObj(handle),
+            paidAmount: lockedAmount,
+            partnerRecord: getPartnerRowObj(effHandle),
             payoutRequests: getAffiliatePayoutsServer("")
           });
         }
