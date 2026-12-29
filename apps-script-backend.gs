@@ -1223,7 +1223,49 @@ function verifySubscriptionReal(userHandle, targetChannelId, accessToken) {
   return { ok: true, channelId: userChannelId, method: "YouTube Data API (subscriptions)" };
 }
 
-function verifyCommentReal(videoId, userHandle, accessToken) {
+function getRecentChannelVideoIds(channelId, accessToken) {
+  if (!channelId) return [];
+  let uploadsId = /^UC[a-zA-Z0-9_-]+$/.test(channelId) ? "UU" + channelId.slice(2) : "";
+  const chRes = ytFetch("channels?part=contentDetails&id=" + encodeURIComponent(channelId), accessToken);
+  if (chRes.ok && chRes.data.items && chRes.data.items[0] && chRes.data.items[0].contentDetails && chRes.data.items[0].contentDetails.relatedPlaylists && chRes.data.items[0].contentDetails.relatedPlaylists.uploads) {
+    uploadsId = chRes.data.items[0].contentDetails.relatedPlaylists.uploads;
+  }
+  if (!uploadsId) return [];
+  const plRes = ytFetch(
+    "playlistItems?part=contentDetails&playlistId=" + encodeURIComponent(uploadsId) + "&maxResults=15",
+    accessToken
+  );
+  if (!plRes.ok || !plRes.data.items) return [];
+  const ids = [];
+  for (let i = 0; i < plRes.data.items.length; i++) {
+    const vid = plRes.data.items[i].contentDetails && plRes.data.items[i].contentDetails.videoId;
+    if (vid) ids.push(vid);
+  }
+  return ids;
+}
+
+function findMatchingAuthorComment(items, userChannelId, userHandle) {
+  const normUser = normalizeHandle(userHandle);
+  let tooShort = false;
+  for (let i = 0; i < items.length; i++) {
+    const top = items[i].snippet && items[i].snippet.topLevelComment && items[i].snippet.topLevelComment.snippet;
+    if (!top) continue;
+    const authorId = top.authorChannelId && top.authorChannelId.value;
+    const authorName = normalizeHandle(top.authorDisplayName || "");
+    const matchesAuthor = (userChannelId && authorId === userChannelId) || (normUser && authorName === normUser);
+    if (matchesAuthor) {
+      const text = String(top.textOriginal || top.textDisplay || "").trim();
+      if (text.split(/\s+/).length < 3) {
+        tooShort = true;
+      } else {
+        return { matched: true, tooShort: false };
+      }
+    }
+  }
+  return { matched: false, tooShort: tooShort };
+}
+
+function verifyCommentReal(videoId, userHandle, accessToken, targetChannelId) {
   const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
   const userChannelId = authChannel ? authChannel.id : resolveChannelId(userHandle, "");
 
@@ -1231,38 +1273,64 @@ function verifyCommentReal(videoId, userHandle, accessToken) {
     return { ok: false, error: "Inicia sesión con YouTube o escribe tu @usuario válido." };
   }
 
-  const res = ytFetch(
-    "commentThreads?part=snippet&videoId=" + encodeURIComponent(videoId) + "&maxResults=100&order=time",
-    ""
-  );
-  if (!res.ok) {
-    return { ok: false, error: res.errorMessage };
+  let res = null;
+  if (videoId) {
+    res = ytFetch(
+      "commentThreads?part=snippet&videoId=" + encodeURIComponent(videoId) + "&maxResults=100&order=time",
+      accessToken || ""
+    );
+  } else if (targetChannelId) {
+    res = ytFetch(
+      "commentThreads?part=snippet&allThreadsRelatedToChannelId=" + encodeURIComponent(targetChannelId) + "&maxResults=100",
+      accessToken || ""
+    );
   }
 
-  const items = res.data.items || [];
-  for (let i = 0; i < items.length; i++) {
-    const top = items[i].snippet && items[i].snippet.topLevelComment && items[i].snippet.topLevelComment.snippet;
-    if (!top) continue;
-    const authorId = top.authorChannelId && top.authorChannelId.value;
-    const text = String(top.textOriginal || top.textDisplay || "").trim();
-    if (authorId === userChannelId) {
-      if (text.split(/\s+/).length < 3) {
-        return {
-          ok: false,
-          error: "Encontramos tu comentario, pero es muy corto. Escribe un comentario genuino de al menos 3 palabras."
-        };
-      }
+  if (res && res.ok) {
+    const check = findMatchingAuthorComment(res.data.items || [], userChannelId, userHandle);
+    if (check.matched) {
       return { ok: true, channelId: userChannelId, method: "YouTube API (commentThreads)" };
     }
+    if (check.tooShort) {
+      return {
+        ok: false,
+        error: "Encontramos tu comentario, pero es muy corto. Escribe un comentario genuino de al menos 3 palabras."
+      };
+    }
+  }
+
+  // Respaldo: si fue a nivel canal, revisa directamente los últimos videos subidos del canal
+  if (!videoId && targetChannelId) {
+    const recentIds = getRecentChannelVideoIds(targetChannelId, accessToken || "");
+    for (let v = 0; v < Math.min(3, recentIds.length); v++) {
+      const vRes = ytFetch(
+        "commentThreads?part=snippet&videoId=" + encodeURIComponent(recentIds[v]) + "&maxResults=100&order=time",
+        accessToken || ""
+      );
+      if (vRes.ok) {
+        const vCheck = findMatchingAuthorComment(vRes.data.items || [], userChannelId, userHandle);
+        if (vCheck.matched) {
+          return { ok: true, channelId: userChannelId, method: "YouTube API (canal/video reciente)" };
+        }
+        if (vCheck.tooShort) {
+          return {
+            ok: false,
+            error: "Encontramos tu comentario, pero es muy corto. Escribe un comentario genuino de al menos 3 palabras."
+          };
+        }
+      }
+    }
+  } else if (res && !res.ok) {
+    return { ok: false, error: res.errorMessage };
   }
 
   return {
     ok: false,
-    error: "Todavía no aparece un comentario de " + userHandle + " en este video. Comenta en YouTube y reintenta."
+    error: "Todavía no aparece un comentario de " + userHandle + " en este canal/video. Comenta al menos 3 palabras en YouTube y reintenta."
   };
 }
 
-function verifyLikeReal(videoId, accessToken) {
+function verifyLikeReal(videoId, accessToken, targetChannelId) {
   if (!accessToken) {
     return {
       ok: false,
@@ -1270,15 +1338,26 @@ function verifyLikeReal(videoId, accessToken) {
       error: "YouTube solo permite comprobar Likes privados iniciando sesión con Google OAuth."
     };
   }
-  const res = ytFetch("videos/getRating?id=" + encodeURIComponent(videoId), accessToken);
+  let targetIds = [];
+  if (videoId) {
+    targetIds = [videoId];
+  } else if (targetChannelId) {
+    targetIds = getRecentChannelVideoIds(targetChannelId, accessToken);
+  }
+  if (!targetIds.length) {
+    return { ok: false, error: "No se encontraron videos públicos recientes en este canal para comprobar el Like." };
+  }
+  const res = ytFetch("videos/getRating?id=" + encodeURIComponent(targetIds.slice(0, 15).join(",")), accessToken);
   if (!res.ok) {
     return { ok: false, error: res.errorMessage };
   }
-  const rating = res.data.items && res.data.items[0] && res.data.items[0].rating;
-  if (rating === "like") {
-    return { ok: true, method: "YouTube OAuth (videos.getRating)" };
+  const items = res.data.items || [];
+  for (let i = 0; i < items.length; i++) {
+    if (items[i] && items[i].rating === "like") {
+      return { ok: true, method: "YouTube OAuth (videos.getRating)" };
+    }
   }
-  return { ok: false, error: "Aún no diste Like a este video con tu cuenta de Google." };
+  return { ok: false, error: "Aún no diste Like a un video de este canal con tu cuenta de Google." };
 }
 
 function doGet() {
@@ -1535,13 +1614,24 @@ function doPost(e) {
       const userHandle = String(payload.handle || "").trim();
       const videoId = String(payload.videoId || "").trim();
       const creatorId = String(payload.creatorId || "").trim();
+      const targetChannelHandle = String(payload.targetChannelHandle || "").trim();
       const checkComment = Boolean(payload.checkComment);
       const checkLike = Boolean(payload.checkLike);
       const accessToken = String(payload.accessToken || "").trim();
       const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
       const effectiveHandle = (authChannel && authChannel.customUrl) || userHandle || (authChannel && authChannel.id) || "";
 
-      if (!videoId || !effectiveHandle) {
+      let targetChannelId = String(payload.channelId || "").trim();
+      if (!targetChannelId && !videoId) {
+        if (creatorId === "founder-main" || normalizeHandle(targetChannelHandle) === normalizeHandle(FOUNDER_HANDLE)) {
+          targetChannelId = getFounderChannelId(accessToken);
+        } else if (targetChannelHandle) {
+          targetChannelId = resolveChannelId(targetChannelHandle, accessToken);
+        }
+      }
+      const targetIdKey = videoId || (targetChannelId ? "CH_" + targetChannelId : "");
+
+      if (!targetIdKey || !effectiveHandle) {
         return jsonResponse({ ok: false, error: "Conéctate con YouTube o indica tu @usuario." });
       }
       if (!getApiKey() && !accessToken) {
@@ -1557,17 +1647,17 @@ function doPost(e) {
       const errors = [];
 
       if (checkComment) {
-        if (hasClaimedAction(effectiveHandle, "COMMENT", videoId)) {
-          errors.push("Ya reclamaste el comentario de este video.");
+        if (hasClaimedAction(effectiveHandle, "COMMENT", targetIdKey)) {
+          errors.push("Ya reclamaste el comentario de este canal/video.");
         } else {
-          const cRes = verifyCommentReal(videoId, effectiveHandle, accessToken);
+          const cRes = verifyCommentReal(videoId, effectiveHandle, accessToken, targetChannelId);
           if (cRes.ok) {
             getVerifySheet().appendRow([
               new Date().toISOString(),
               "@" + normalizeHandle(effectiveHandle),
               cRes.channelId,
               "COMMENT",
-              videoId,
+              targetIdKey,
               cRes.method,
               6
             ]);
@@ -1580,17 +1670,17 @@ function doPost(e) {
       }
 
       if (checkLike) {
-        if (hasClaimedAction(effectiveHandle, "LIKE", videoId)) {
-          errors.push("Ya reclamaste el Like de este video.");
+        if (hasClaimedAction(effectiveHandle, "LIKE", targetIdKey)) {
+          errors.push("Ya reclamaste el Like de este canal/video.");
         } else {
-          const lRes = verifyLikeReal(videoId, accessToken);
+          const lRes = verifyLikeReal(videoId, accessToken, targetChannelId);
           if (lRes.ok) {
             getVerifySheet().appendRow([
               new Date().toISOString(),
               "@" + normalizeHandle(effectiveHandle),
               (authChannel && authChannel.id) || "",
               "LIKE",
-              videoId,
+              targetIdKey,
               lRes.method,
               4
             ]);

@@ -1052,6 +1052,7 @@ function buildPinnedFounderCard() {
     id: f.id || "founder-main",
     name: f.name || "JeydedMusic",
     handle: f.handle || "@JeydedMusic",
+    channelId: f.channelId || "",
     category: f.category || "Música y Producción",
     channelUrl: f.channelUrl || "https://www.youtube.com/@JeydedMusic",
     videoUrl: f.featuredVideoUrl || "",
@@ -2343,7 +2344,7 @@ async function startVerifiedVideoPlayer(videoId, alreadySupported, platform = "y
 
   if (!videoId) {
     if (els.videoPlayerWrap) els.videoPlayerWrap.classList.add("hidden");
-    els.retentionLabel.textContent = "🎧 Abre el canal en YouTube (botón derecho) para sumar 15s de reproducción o verifica tu suscripción (+20 pts).";
+    els.retentionLabel.textContent = "🎧 Abre el canal en YouTube (botón derecho) para sumar 15s, suscribirte (+20), dar Like (+4) o comentar (+6).";
     return;
   }
 
@@ -2365,6 +2366,50 @@ async function startVerifiedVideoPlayer(videoId, alreadySupported, platform = "y
   } catch {
     els.retentionTimerText.textContent = "YouTube Externo";
     els.retentionLabel.textContent = "🎧 Si no reproduce aquí, abre en YouTube con tu cuenta conectada para contar los 15s afuera.";
+  }
+}
+
+function getCreatorChannelId(creator) {
+  if (!creator) return "";
+  if (creator.channelId) return String(creator.channelId).trim();
+  const url = String(creator.channelUrl || "").trim();
+  const chMatch = url.match(/\/channel\/(UC[a-zA-Z0-9_-]+)/);
+  if (chMatch) return chMatch[1];
+  if (isFounderEntry(creator) && state.founder?.channelId) return String(state.founder.channelId).trim();
+  return "";
+}
+
+function getCreatorActionTargetKey(creator) {
+  if (!creator) return "";
+  const videoId = extractYouTubeId(creator.videoUrl || "");
+  if (videoId) return videoId;
+  const chId = getCreatorChannelId(creator);
+  if (chId) return `CH_${chId}`;
+  return `ID_${creator.id}`;
+}
+
+function syncVideoActionButtonsState(creator) {
+  if (!creator) return;
+  const platform = getCreatorPlatform(creator);
+  const isTikTok = platform === "tiktok";
+  const supported = loadWallet().supportedIdsToday || [];
+  const targetKey = getCreatorActionTargetKey(creator);
+  const commentDone = supported.includes(`COMMENT:${targetKey}`);
+  const likeDone = supported.includes(`LIKE:${targetKey}`);
+
+  if (els.btnVerifyComment) {
+    els.btnVerifyComment.classList.toggle("hidden", isTikTok);
+    els.btnVerifyComment.disabled = commentDone;
+    els.btnVerifyComment.textContent = commentDone
+      ? "✓ Comentario Verificado (+6 pts)"
+      : "💬 Comprobar Comentario (+6 pts)";
+  }
+  if (els.btnVerifyLike) {
+    els.btnVerifyLike.classList.toggle("hidden", isTikTok);
+    els.btnVerifyLike.disabled = likeDone;
+    els.btnVerifyLike.textContent = likeDone
+      ? "✓ Like Verificado (+4 pts)"
+      : "👍 Comprobar Like (+4 pts)";
   }
 }
 
@@ -2394,8 +2439,7 @@ function openVideoModal(creator) {
     els.btnVerifySubAction.textContent = subOk ? "✓ Suscripción Verificada (+20 pts)" : "🔔 Verificar Suscripción (+20 pts)";
     els.btnVerifySubAction.disabled = subOk;
   }
-  if (els.btnVerifyComment) els.btnVerifyComment.classList.toggle("hidden", isTikTok || !videoId);
-  if (els.btnVerifyLike) els.btnVerifyLike.classList.toggle("hidden", isTikTok || !videoId);
+  syncVideoActionButtonsState(creator);
 
   els.videoModal.classList.remove("hidden");
   startVerifiedVideoPlayer(videoId, alreadySupported, platform, creator);
@@ -2596,46 +2640,117 @@ async function verifyFounderSubDirectOAuth(accessToken) {
   };
 }
 
-async function verifyVideoActionsDirectOAuth({ accessToken, videoId, checkComment, checkLike }) {
+async function getRecentChannelVideoIdsDirect(channelId, accessToken) {
+  if (!channelId) return [];
+  let uploadsId = /^UC[a-zA-Z0-9_-]+$/.test(channelId) ? `UU${channelId.slice(2)}` : "";
+  try {
+    const chData = await ytDirectGet(`channels?part=contentDetails&id=${encodeURIComponent(channelId)}`, accessToken);
+    const foundUploads = chData.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    if (foundUploads) uploadsId = foundUploads;
+  } catch {
+    // Usar fallback UU
+  }
+  if (!uploadsId) return [];
+  try {
+    const plData = await ytDirectGet(
+      `playlistItems?part=contentDetails&playlistId=${encodeURIComponent(uploadsId)}&maxResults=15`,
+      accessToken
+    );
+    return (plData.items || [])
+      .map((it) => it?.contentDetails?.videoId || "")
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function verifyVideoActionsDirectOAuth({ accessToken, videoId, channelId, targetChannelHandle, targetKey, checkComment, checkLike }) {
   const wallet = loadWallet();
   let awarded = 0;
   const verifiedActions = [];
   const errors = [];
+  const claimIdKey = targetKey || videoId || `CH_${channelId}`;
+
+  let resolvedChannelId = channelId || "";
+  if (!videoId && !resolvedChannelId && targetChannelHandle) {
+    try {
+      const chRes = await ytDirectGet(`channels?part=id&forHandle=${encodeURIComponent(targetChannelHandle)}`, accessToken);
+      resolvedChannelId = chRes.items?.[0]?.id || "";
+    } catch {
+      // Ignorar
+    }
+  }
+
+  const recentIdsPromise = !videoId && resolvedChannelId
+    ? getRecentChannelVideoIdsDirect(resolvedChannelId, accessToken)
+    : Promise.resolve(videoId ? [videoId] : []);
 
   if (checkComment) {
-    const claimKey = `COMMENT:${videoId}`;
+    const claimKey = `COMMENT:${claimIdKey}`;
     if (wallet.supportedIdsToday.includes(claimKey)) {
-      errors.push("Ya reclamaste el comentario de este video.");
+      errors.push("Ya reclamaste el comentario de este canal/video.");
     } else {
       try {
-        const data = await ytDirectGet(
-          `commentThreads?part=snippet&videoId=${encodeURIComponent(videoId)}&maxResults=100&order=time`,
-          accessToken
-        );
         const myId = state.ytUser?.id || "";
-        let foundValid = false;
-        let tooShort = false;
-        for (const item of data.items || []) {
-          const top = item?.snippet?.topLevelComment?.snippet;
-          if (!top) continue;
-          if (myId && top.authorChannelId?.value === myId) {
-            const text = String(top.textOriginal || top.textDisplay || "").trim();
-            if (text.split(/\s+/).length >= 3) {
-              foundValid = true;
-              break;
-            } else {
+        const myHandleNorm = normalizeHandle(state.ytUser?.handle || "");
+        const inspectThreads = (items) => {
+          let foundValid = false;
+          let tooShort = false;
+          for (const item of items || []) {
+            const top = item?.snippet?.topLevelComment?.snippet;
+            if (!top) continue;
+            const authorId = top.authorChannelId?.value || "";
+            const authorName = normalizeHandle(top.authorDisplayName || "");
+            if ((myId && authorId === myId) || (myHandleNorm && authorName === myHandleNorm)) {
+              const text = String(top.textOriginal || top.textDisplay || "").trim();
+              if (text.split(/\s+/).length >= 3) {
+                foundValid = true;
+                break;
+              }
               tooShort = true;
             }
           }
+          return { foundValid, tooShort };
+        };
+
+        let result = { foundValid: false, tooShort: false };
+        if (videoId) {
+          const data = await ytDirectGet(
+            `commentThreads?part=snippet&videoId=${encodeURIComponent(videoId)}&maxResults=100&order=time`,
+            accessToken
+          );
+          result = inspectThreads(data.items);
+        } else if (resolvedChannelId) {
+          try {
+            const data = await ytDirectGet(
+              `commentThreads?part=snippet&allThreadsRelatedToChannelId=${encodeURIComponent(resolvedChannelId)}&maxResults=100`,
+              accessToken
+            );
+            result = inspectThreads(data.items);
+          } catch {
+            // Continuar con videos recientes
+          }
+          if (!result.foundValid && !result.tooShort) {
+            const recentIds = await recentIdsPromise;
+            for (const vid of recentIds.slice(0, 3)) {
+              const vData = await ytDirectGet(
+                `commentThreads?part=snippet&videoId=${encodeURIComponent(vid)}&maxResults=100&order=time`,
+                accessToken
+              );
+              result = inspectThreads(vData.items);
+              if (result.foundValid || result.tooShort) break;
+            }
+          }
         }
-        if (foundValid) {
+
+        if (result.foundValid) {
           wallet.supportedIdsToday.push(claimKey);
           awarded += 6;
           verifiedActions.push("Comentario (+6 pts)");
-        } else if (tooShort) {
+        } else if (result.tooShort) {
           errors.push("Tu comentario es muy corto; escribe al menos 3 palabras.");
         } else {
-          errors.push("Todavía no aparece tu comentario en este video.");
+          errors.push("Todavía no aparece tu comentario (mín. 3 palabras) en este canal/video.");
         }
       } catch (err) {
         errors.push(err.message || "No se pudo consultar comentarios.");
@@ -2644,19 +2759,24 @@ async function verifyVideoActionsDirectOAuth({ accessToken, videoId, checkCommen
   }
 
   if (checkLike) {
-    const claimKey = `LIKE:${videoId}`;
+    const claimKey = `LIKE:${claimIdKey}`;
     if (wallet.supportedIdsToday.includes(claimKey)) {
-      errors.push("Ya reclamaste el Like de este video.");
+      errors.push("Ya reclamaste el Like de este canal/video.");
     } else {
       try {
-        const data = await ytDirectGet(`videos/getRating?id=${encodeURIComponent(videoId)}`, accessToken);
-        const rating = data.items?.[0]?.rating;
-        if (rating === "like") {
-          wallet.supportedIdsToday.push(claimKey);
-          awarded += 4;
-          verifiedActions.push("Like (+4 pts)");
+        const idsToCheck = videoId ? [videoId] : (await recentIdsPromise).slice(0, 15);
+        if (!idsToCheck.length) {
+          errors.push("No se encontraron videos públicos recientes en el canal para comprobar el Like.");
         } else {
-          errors.push("Aún no diste Like a este video con tu cuenta conectada.");
+          const data = await ytDirectGet(`videos/getRating?id=${encodeURIComponent(idsToCheck.join(","))}`, accessToken);
+          const liked = (data.items || []).some((it) => it?.rating === "like");
+          if (liked) {
+            wallet.supportedIdsToday.push(claimKey);
+            awarded += 4;
+            verifiedActions.push("Like (+4 pts)");
+          } else {
+            errors.push("Aún no diste Like a un video de este canal con tu cuenta conectada.");
+          }
         }
       } catch (err) {
         errors.push(err.message || "No se pudo comprobar tu Like.");
@@ -2744,9 +2864,18 @@ async function runModalFounderSubVerification() {
 
 async function runVideoActionVerification({ checkComment, checkLike }) {
   if (!state.activeVideoCreator) return;
-  const videoId = extractYouTubeId(state.activeVideoCreator.videoUrl);
-  if (!videoId) {
-    showBoxStatus(els.videoVerifyStatus, "Este perfil usa verificación de suscripción (+20 pts) o reproducción en canal.", true);
+  const creator = state.activeVideoCreator;
+  if (getCreatorPlatform(creator) === "tiktok") {
+    showBoxStatus(els.videoVerifyStatus, "En TikTok solo se verifican vistas de 15s (3 vistas por punto).", true);
+    return;
+  }
+
+  const videoId = extractYouTubeId(creator.videoUrl || "");
+  const channelId = getCreatorChannelId(creator);
+  const targetChannelHandle = creator.handle || "";
+  const targetKey = getCreatorActionTargetKey(creator);
+  if (!videoId && !channelId && !targetChannelHandle) {
+    showBoxStatus(els.videoVerifyStatus, "Este perfil no tiene canal o video de YouTube configurado.", true);
     return;
   }
 
@@ -2774,7 +2903,9 @@ async function runVideoActionVerification({ checkComment, checkLike }) {
     res = await syncApiAction({
       action: "verify_video_actions",
       videoId,
-      creatorId: state.activeVideoCreator.id,
+      channelId,
+      targetChannelHandle,
+      creatorId: creator.id,
       handle: state.ytUser?.handle || handle,
       checkComment,
       checkLike,
@@ -2783,7 +2914,15 @@ async function runVideoActionVerification({ checkComment, checkLike }) {
   }
 
   if (!res && accessToken) {
-    res = await verifyVideoActionsDirectOAuth({ accessToken, videoId, checkComment, checkLike });
+    res = await verifyVideoActionsDirectOAuth({
+      accessToken,
+      videoId,
+      channelId,
+      targetChannelHandle,
+      targetKey,
+      checkComment,
+      checkLike,
+    });
   }
 
   if (!res) {
@@ -2792,7 +2931,17 @@ async function runVideoActionVerification({ checkComment, checkLike }) {
   }
 
   if (res.ok && Number(res.points || 0) > 0) {
-    creditVerifiedPoints(state.activeVideoCreator.id, Number(res.points), false, res.balance, true);
+    const wallet = loadWallet();
+    if (checkComment && !wallet.supportedIdsToday.includes(`COMMENT:${targetKey}`)) {
+      wallet.supportedIdsToday.push(`COMMENT:${targetKey}`);
+      saveWallet(wallet);
+    }
+    if (checkLike && !wallet.supportedIdsToday.includes(`LIKE:${targetKey}`)) {
+      wallet.supportedIdsToday.push(`LIKE:${targetKey}`);
+      saveWallet(wallet);
+    }
+    creditVerifiedPoints(creator.id, Number(res.points), false, res.balance, true);
+    syncVideoActionButtonsState(creator);
     showBoxStatus(
       els.videoVerifyStatus,
       `✓ ¡Verificado en YouTube! ${res.verifiedActions.join(", ")} acreditado a tus puntos propios.`
