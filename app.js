@@ -799,8 +799,8 @@ function updateOwnPointsGateUi() {
       ? "Publicar Ficha (Prioridad Admin #1)"
       : unlocked
         ? "Publicar mi Ficha Gratis"
-        : ownPts >= OWN_POINTS_UNLOCK_TARGET && availPts < 2
-          ? "🔒 Reúne al menos 2 pts disponibles para Publicar"
+        : ownPts >= OWN_POINTS_UNLOCK_TARGET && availPts < 1
+          ? "🔒 Sin puntos disponibles (0 pts) para Publicar"
           : `🔒 Reúne ${Math.max(0, OWN_POINTS_UNLOCK_TARGET - ownPts)} pts propios más para Publicar`;
   }
 }
@@ -1487,13 +1487,16 @@ async function syncWalletFromServer(handle, accessToken) {
   if (res && res.ok) {
     const wallet = loadWallet();
     if (typeof res.balance === "number") {
-      if (res.hasWallet && (res.balance > 0 || Number(res.totalSpent || 0) > 0 || wallet.points === 0)) {
-        wallet.points = Math.max(0, res.balance);
-      } else if (res.balance > wallet.points) {
-        wallet.points = res.balance;
-      }
-      if (typeof res.ownEarnedPoints === "number" && res.ownEarnedPoints > wallet.ownEarnedPoints) {
-        wallet.ownEarnedPoints = res.ownEarnedPoints;
+      if (res.hasWallet) {
+        wallet.points = Math.max(0, Number(res.balance || 0));
+        if (typeof res.ownEarnedPoints === "number") {
+          wallet.ownEarnedPoints = Math.max(0, Number(res.ownEarnedPoints || 0));
+        }
+      } else {
+        if (res.balance > wallet.points) wallet.points = res.balance;
+        if (typeof res.ownEarnedPoints === "number" && res.ownEarnedPoints > wallet.ownEarnedPoints) {
+          wallet.ownEarnedPoints = res.ownEarnedPoints;
+        }
       }
       if (res.referredBy && !wallet.referredBy) {
         wallet.referredBy = res.referredBy;
@@ -1501,7 +1504,7 @@ async function syncWalletFromServer(handle, accessToken) {
       if (typeof res.lockedPoints === "number" && !wallet.referralBonusUnlocked) {
         wallet.lockedPoints = res.lockedPoints;
       }
-      if (res.welcomeBonusClaimed || res.welcomeGranted) wallet.welcomeBonusClaimed = true;
+      wallet.welcomeBonusClaimed = Boolean(res.welcomeBonusClaimed || res.welcomeGranted);
       if (res.first50ReferralClaimed) wallet.first50ReferralClaimed = true;
       if (res.firstInviteBonusClaimed || res.shareLinkBonusClaimed) wallet.firstInviteBonusClaimed = true;
       if (res.bonusUnlocked) {
@@ -1526,7 +1529,9 @@ async function syncWalletFromServer(handle, accessToken) {
       }
       saveWallet(wallet, handle);
       const gainedFromServer = Number(wallet.points || 0) - prevBalance;
-      if (gainedFromServer > 0 && !res.welcomeGranted && prevBalance > 0) {
+      if (res.welcomeGranted) {
+        showToast(`🎁 ¡Bienvenido/a ${formatHandle(handle)}! Recibiste +${WELCOME_LOGIN_BONUS} pts de regalo (listos para subir tu ficha).`);
+      } else if (gainedFromServer > 0 && prevBalance > 0) {
         showToast(`⚡ ¡Se acreditaron +${gainedFromServer} pts nuevos a tu saldo! Total: ${wallet.points} pts.`);
       }
     }
@@ -1703,7 +1708,8 @@ async function connectYouTubeAccount(opts = {}) {
 
     const wWelcome = loadWallet();
     let grantedWelcomeLocal = false;
-    if (isBrandNewUserLocal) {
+    const isOfflineOnly = !(state.creatorsApiUrl && state.apiAvailable);
+    if (isBrandNewUserLocal && isOfflineOnly) {
       wWelcome.welcomeBonusClaimed = true;
       wWelcome.points += WELCOME_LOGIN_BONUS;
       wWelcome.ownEarnedPoints += WELCOME_LOGIN_BONUS;
@@ -4529,6 +4535,10 @@ async function handleAdminResetAllUsers() {
       accessToken: state.oauthToken,
     });
     if (res && !res.ok) {
+      if (String(res.error || "").toLowerCase().includes("acceso denegado")) {
+        state.oauthToken = "";
+        updateAdminAuthUi();
+      }
       showToast(res.error || "No se pudo borrar la data en Google Sheets.");
       return;
     }
@@ -4935,22 +4945,11 @@ function bindEvents() {
         return;
       }
       const wallet = loadWallet();
-      const firstInviteDone = Boolean(wallet.firstInviteBonusClaimed || wallet.supportedIdsToday.includes("FIRST_REF_REG"));
-      if (firstInviteDone) {
-        if (isPublishingUnlocked(wallet)) {
-          openJoinModal();
-        } else {
-          document.getElementById("directorio")?.scrollIntoView({ behavior: "smooth" });
-        }
+      if (isPublishingUnlocked(wallet)) {
+        openJoinModal();
         return;
       }
-      const url = buildReferralUrl(activeHandle);
-      try {
-        await navigator.clipboard.writeText(`Súmate gratis a ImpulsaCreadores (+20 pts al iniciar y +50 pts al subir ficha): ${url}`);
-      } catch {
-        // Ignorar
-      }
-      notifyInviteLinkCopied(url);
+      document.getElementById("directorio")?.scrollIntoView({ behavior: "smooth" });
     });
   }
 

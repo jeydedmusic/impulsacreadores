@@ -1743,6 +1743,7 @@ function doPost(e) {
           WELCOME_BONUS_POINTS
         ]);
         creditWallet(effectiveHandle, chId, WELCOME_BONUS_POINTS, true);
+        SpreadsheetApp.flush();
         welcomeGranted = true;
         foundRow = findWalletRow(effectiveHandle, chId);
       }
