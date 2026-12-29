@@ -3067,13 +3067,15 @@ code {
   }
 
   .topbar-inner {
-    gap: 0.4rem;
+    flex-wrap: wrap;
+    gap: 0.45rem;
     min-height: 58px;
+    padding: 0.45rem 0;
   }
 
   .brand {
     gap: 0.35rem;
-    font-size: 0.84rem;
+    font-size: 0.88rem;
     flex-shrink: 0;
   }
 
@@ -3086,12 +3088,20 @@ code {
   }
 
   .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
     gap: 0.35rem;
-    flex-shrink: 0;
   }
 
   .btn-yt-login {
-    display: none;
+    display: inline-flex;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .yt-user-chip {
+    max-width: 100%;
   }
 
   .yt-user-chip img {
@@ -3099,14 +3109,14 @@ code {
   }
 
   .points-pill {
-    padding: 0.3rem 0.5rem;
-    font-size: 0.74rem;
+    padding: 0.34rem 0.58rem;
+    font-size: 0.76rem;
     white-space: nowrap;
   }
 
   .topbar-actions .btn {
-    padding: 0.38rem 0.56rem;
-    font-size: 0.74rem;
+    padding: 0.4rem 0.62rem;
+    font-size: 0.76rem;
     white-space: nowrap;
   }
 

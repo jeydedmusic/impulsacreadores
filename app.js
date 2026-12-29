@@ -24,7 +24,7 @@ const OWN_POINTS_UNLOCK_TARGET = 20;
 const LOCKED_REFERRAL_BONUS_FIRST = 50;
 const LOCKED_REFERRAL_BONUS_REPEAT = 20;
 const LOCKED_REFERRAL_BONUS = LOCKED_REFERRAL_BONUS_FIRST;
-const WELCOME_LOGIN_BONUS = 15;
+const WELCOME_LOGIN_BONUS = 20;
 const NEW_INVITE_REG_BONUS = 5;
 const ADMIN_EMAIL = "jeydedmusic@gmail.com";
 const DEFAULT_BEP20_WALLET = "0xbec39de5065622d420b8f301dd3d9aa94035b46b";
@@ -670,21 +670,6 @@ function grantFirstInviteBonusLocal(inviterHandle, invitedHandle = "") {
   invWallet.supportedIdsToday.push(regKey);
   invWallet.points += NEW_INVITE_REG_BONUS;
   invWallet.ownEarnedPoints += NEW_INVITE_REG_BONUS;
-
-  if (!invWallet.referralBonusUnlocked && invWallet.ownEarnedPoints >= OWN_POINTS_UNLOCK_TARGET && invWallet.referredBy) {
-    const upperClean = normalizeHandle(invWallet.referredBy);
-    const upperW = upperClean && upperClean !== invClean ? sanitizeWallet(map[upperClean] || createEmptyWallet()) : null;
-    const isFirst50 = upperW ? !upperW.first50ReferralClaimed : true;
-    const awardPts = isFirst50 ? LOCKED_REFERRAL_BONUS_FIRST : LOCKED_REFERRAL_BONUS_REPEAT;
-    invWallet.points += awardPts;
-    invWallet.lockedPoints = 0;
-    invWallet.referralBonusUnlocked = true;
-    if (upperW) {
-      upperW.points += awardPts;
-      if (isFirst50) upperW.first50ReferralClaimed = true;
-      map[upperClean] = upperW;
-    }
-  }
   map[invClean] = invWallet;
   saveWalletsByHandleMap(map);
   return true;
@@ -707,86 +692,83 @@ function syncLocalReferralPoints(invitedHandle, ownPoints) {
   if (changed) saveReferralsLocal(refs);
 }
 
-function processDoubleReferralReleaseLocal(wallet) {
-  if (wallet.referralBonusUnlocked || Number(wallet.ownEarnedPoints || 0) < OWN_POINTS_UNLOCK_TARGET) {
-    return { unlockedNow: false, wallet };
+function processDoubleReferralReleaseOnPublishLocal(handle, explicitInviter = "") {
+  let wallet = loadWallet();
+  if (wallet.referralBonusUnlocked) {
+    return { unlockedNow: false, bonusAdded: 0, wallet };
   }
 
-  const inviterClean = normalizeHandle(wallet.referredBy || state.referredBy);
-  let bonusAdded = 0;
-  let inviterUsedFirst50 = false;
-  const map = loadWalletsByHandleMap();
-  const invWallet = inviterClean ? sanitizeWallet(map[inviterClean] || createEmptyWallet()) : null;
-  if (invWallet && (invWallet.first50ReferralClaimed || invWallet.supportedIdsToday.includes("FIRST_50_REF_BONUS"))) {
-    inviterUsedFirst50 = true;
+  const inviterClean = normalizeHandle(wallet.referredBy || explicitInviter || state.referredBy);
+  const activeClean = normalizeHandle(handle || getActiveIdentityHandle());
+  if (!inviterClean || (activeClean && inviterClean === activeClean)) {
+    return { unlockedNow: false, bonusAdded: 0, wallet };
   }
+
+  const map = loadWalletsByHandleMap();
+  const invWallet = sanitizeWallet(map[inviterClean] || createEmptyWallet());
+  const inviterUsedFirst50 = Boolean(
+    invWallet.first50ReferralClaimed ||
+    (Array.isArray(invWallet.supportedIdsToday) && invWallet.supportedIdsToday.includes("FIRST_50_REF_BONUS"))
+  );
   const tierAward = inviterUsedFirst50 ? LOCKED_REFERRAL_BONUS_REPEAT : LOCKED_REFERRAL_BONUS_FIRST;
 
-  if (wallet.lockedPoints > 0 || inviterClean) {
-    bonusAdded = tierAward;
-    wallet.points += bonusAdded;
-    wallet.lockedPoints = 0;
-  }
+  wallet.referredBy = formatHandle(inviterClean);
+  wallet.points += tierAward;
+  wallet.lockedPoints = 0;
   wallet.referralBonusUnlocked = true;
+  saveWallet(wallet, activeClean);
 
-  if (inviterClean) {
-    const activeClean = getActiveIdentityHandle();
-    if (inviterClean !== activeClean && invWallet) {
-      // Doble liberación: +50 pts 1ra vez, luego +20 pts para ambos
-      invWallet.points += tierAward;
-      if (!inviterUsedFirst50) {
-        invWallet.first50ReferralClaimed = true;
-        if (!invWallet.supportedIdsToday.includes("FIRST_50_REF_BONUS")) {
-          invWallet.supportedIdsToday.push("FIRST_50_REF_BONUS");
-        }
-      }
-      map[inviterClean] = invWallet;
-      saveWalletsByHandleMap(map);
-
-      // Actualiza métricas de referidos y del socio
-      const refs = loadReferralsLocal();
-      let updatedRef = false;
-      refs.forEach((r) => {
-        if (
-          normalizeHandle(r.inviter) === inviterClean &&
-          (normalizeHandle(r.invited) === activeClean || r.status === "in_process") &&
-          !updatedRef
-        ) {
-          r.status = "completed";
-          r.points = Math.max(Number(r.points || 0), Number(wallet.ownEarnedPoints || OWN_POINTS_UNLOCK_TARGET));
-          r.pointsGenerated = tierAward;
-          r.unlockedAt = new Date().toISOString();
-          updatedRef = true;
-        }
-      });
-      if (!updatedRef) {
-        refs.unshift({
-          inviter: formatHandle(inviterClean),
-          invited: formatHandle(activeClean || "creador"),
-          status: "completed",
-          points: Math.max(Number(wallet.ownEarnedPoints || 0), OWN_POINTS_UNLOCK_TARGET),
-          pointsGenerated: tierAward,
-          spentUsdt: 0,
-          commissionUsdt: 0,
-          createdAt: new Date().toISOString(),
-          unlockedAt: new Date().toISOString(),
-        });
-      }
-      saveReferralsLocal(refs);
-
-      const affList = loadAffiliatesLocal();
-      const aIdx = affList.findIndex((a) => normalizeHandle(a.handle) === inviterClean);
-      if (aIdx !== -1) {
-        affList[aIdx].inProcessCount = Math.max(0, Number(affList[aIdx].inProcessCount || 1) - 1);
-        affList[aIdx].completedCount = Number(affList[aIdx].completedCount || 0) + 1;
-        affList[aIdx].pointsGenerated = Number(affList[aIdx].pointsGenerated || 0) + tierAward;
-        affList[aIdx].lastActivityAt = new Date().toISOString();
-        saveAffiliatesLocal(affList);
-      }
+  invWallet.points += tierAward;
+  if (!inviterUsedFirst50) {
+    invWallet.first50ReferralClaimed = true;
+    if (!invWallet.supportedIdsToday.includes("FIRST_50_REF_BONUS")) {
+      invWallet.supportedIdsToday.push("FIRST_50_REF_BONUS");
     }
   }
+  map[inviterClean] = invWallet;
+  saveWalletsByHandleMap(map);
 
-  return { unlockedNow: true, bonusAdded, inviterClean, wallet };
+  const refs = loadReferralsLocal();
+  let updatedRef = false;
+  refs.forEach((r) => {
+    if (
+      normalizeHandle(r.inviter) === inviterClean &&
+      (normalizeHandle(r.invited) === activeClean || r.status === "in_process") &&
+      !updatedRef
+    ) {
+      r.status = "completed";
+      r.points = Math.max(Number(r.points || 0), Number(wallet.ownEarnedPoints || OWN_POINTS_UNLOCK_TARGET));
+      r.pointsGenerated = tierAward;
+      r.unlockedAt = new Date().toISOString();
+      updatedRef = true;
+    }
+  });
+  if (!updatedRef) {
+    refs.unshift({
+      inviter: formatHandle(inviterClean),
+      invited: formatHandle(activeClean || "creador"),
+      status: "completed",
+      points: Math.max(Number(wallet.ownEarnedPoints || 0), OWN_POINTS_UNLOCK_TARGET),
+      pointsGenerated: tierAward,
+      spentUsdt: 0,
+      commissionUsdt: 0,
+      createdAt: new Date().toISOString(),
+      unlockedAt: new Date().toISOString(),
+    });
+  }
+  saveReferralsLocal(refs);
+
+  const affList = loadAffiliatesLocal();
+  const aIdx = affList.findIndex((a) => normalizeHandle(a.handle) === inviterClean);
+  if (aIdx !== -1) {
+    affList[aIdx].inProcessCount = Math.max(0, Number(affList[aIdx].inProcessCount || 1) - 1);
+    affList[aIdx].completedCount = Number(affList[aIdx].completedCount || 0) + 1;
+    affList[aIdx].pointsGenerated = Number(affList[aIdx].pointsGenerated || 0) + tierAward;
+    affList[aIdx].lastActivityAt = new Date().toISOString();
+    saveAffiliatesLocal(affList);
+  }
+
+  return { unlockedNow: true, bonusAdded: tierAward, inviterClean, wallet };
 }
 
 function updateOwnPointsGateUi() {
@@ -820,8 +802,8 @@ function updateOwnPointsGateUi() {
         "Ya gastaste tus puntos disponibles (0 pts). Reúne o recarga puntos en la vitrina antes de subir otra ficha; solo el Admin publica sin puntos.";
     } else {
       els.ownPointsGateMsg.textContent = unlocked
-        ? `¡Objetivo cumplido! Tienes ${availPts} pts disponibles para aplicar y publicar tu ficha.`
-        : `Solo usuarios nuevos: +15 pts al iniciar y +5 pts por cada nuevo usuario registrado con tu enlace. Te faltan ${Math.max(0, OWN_POINTS_UNLOCK_TARGET - ownPts)} pts (o un paquete USDT).`;
+        ? `¡Listo! Tienes ${availPts} pts disponibles para aplicar y publicar tu ficha gratis.`
+        : `Solo usuarios nuevos: +20 pts de bienvenida al conectar tu YouTube para publicar tu primera ficha. Te faltan ${Math.max(0, OWN_POINTS_UNLOCK_TARGET - ownPts)} pts.`;
     }
   }
   if (els.btnSubmitChannel) {
@@ -925,15 +907,9 @@ function creditVerifiedPoints(creatorId, amount, markTodaySupport = true, author
     wallet.points += ptsNum;
   }
 
-  const releaseRes = processDoubleReferralReleaseLocal(wallet);
-  wallet = releaseRes.wallet;
   saveWallet(wallet);
   if (wallet.referredBy || state.referredBy) {
     syncLocalReferralPoints(getActiveIdentityHandle(), wallet.ownEarnedPoints);
-  }
-
-  if (releaseRes.unlockedNow && releaseRes.bonusAdded > 0) {
-    showToast(`🎉 ¡Completaste 20 pts propios! Se liberaron +${releaseRes.bonusAdded} pts para ti y +${releaseRes.bonusAdded} pts para ${formatHandle(releaseRes.inviterClean)}.`);
   }
 
   renderWalletAndStats();
@@ -1389,8 +1365,10 @@ function renderMyChannelPanel() {
   if (els.unlockProgressBarFill) els.unlockProgressBarFill.style.width = `${pct}%`;
   if (els.unlockProgressText) {
     els.unlockProgressText.textContent = unlocked
-      ? "✓ Meta alcanzada: tu bono está liberado y ya puedes publicar tu ficha / plantilla."
-      : `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} puntos propios para liberar tu bono y subir tu plantilla.`;
+      ? wallet.referralBonusUnlocked
+        ? "✓ Bono de ficha liberado. Invita usuarios nuevos: +5 pts al registro y +20 pts ambos al subir ficha."
+        : "✓ Tienes tus 20 pts listos: publica tu ficha para liberar tu bono (+50 pts 1ra vez, luego +20 pts ambos)."
+      : `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} puntos propios para publicar tu ficha.`;
   }
 
   if (els.myCardsList) {
@@ -1738,7 +1716,7 @@ async function connectYouTubeAccount(opts = {}) {
     renderPartnerSection();
     renderAdminSection();
     if (grantedWelcomeLocal) {
-      showToast(`🎁 ¡Bienvenido/a ${handle}! Recibiste +${WELCOME_LOGIN_BONUS} pts de regalo (1ra vez). Invita usuarios nuevos (+${NEW_INVITE_REG_BONUS} pts cada uno) para llegar a 20 pts.`);
+      showToast(`🎁 ¡Bienvenido/a ${handle}! Recibiste +${WELCOME_LOGIN_BONUS} pts de regalo (listos para subir tu ficha).`);
     }
     await syncWalletFromServer(handle, acquiredToken);
     if (isAdminUser()) {
@@ -1856,20 +1834,18 @@ function renderWalletAndStats() {
   const firstInviteDone = Boolean(wallet.firstInviteBonusClaimed || wallet.supportedIdsToday.some((k) => String(k).startsWith("REF_NEW_REG:") || k === "FIRST_REF_REG"));
   if (els.heroUnlockProgressNote) {
     if (!hasConnected) {
-      els.heroUnlockProgressNote.textContent = `Solo usuarios nuevos: +${WELCOME_LOGIN_BONUS} pts al conectar (1 vez) + ${NEW_INVITE_REG_BONUS} pts por cada nuevo referido registrado.`;
+      els.heroUnlockProgressNote.textContent = `Usuario nuevo: +${WELCOME_LOGIN_BONUS} pts de bienvenida (+${NEW_INVITE_REG_BONUS} pts al invitador al registrarse).`;
     } else if (unlocked) {
       els.heroUnlockProgressNote.textContent = wallet.first50ReferralClaimed
-        ? "✓ Meta 20/20: +5 pts por cada nuevo registrado y +20 pts los dos cuando cumplan 20 pts."
-        : "✓ Meta 20/20: 1er referido da +50 pts; siguientes referidos dan +5 pts al registro y +20 pts los dos.";
-    } else if (!firstInviteDone) {
-      els.heroUnlockProgressNote.textContent = `Invita a usuarios nuevos: recibes +${NEW_INVITE_REG_BONUS} pts al registrarse cada uno y llegas a 20 pts para publicar.`;
+        ? "✓ +5 pts por cada nuevo registrado y +20 pts ambos cuando suba su ficha."
+        : "✓ Listo para subir ficha: +50 pts ambos al subir el 1er referido ficha (luego +20 pts).";
     } else {
-      els.heroUnlockProgressNote.textContent = `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} pts propios para habilitar tu ficha y bono de referido.`;
+      els.heroUnlockProgressNote.textContent = `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} pts propios para publicar tu ficha.`;
     }
   }
   if (els.btnHeroShareTask) {
     els.btnHeroShareTask.textContent = !hasConnected
-      ? "Conectar (+15 pts)"
+      ? `Conectar (+${WELCOME_LOGIN_BONUS} pts)`
       : !unlocked
         ? `Invitar nuevo (+${NEW_INVITE_REG_BONUS} pts)`
         : "+ Subir Ficha Gratis";
@@ -3485,23 +3461,23 @@ function buildPartnerScripts(refLink) {
       text: [
         "¿Subes videos a YouTube y te quedas en 10 o 20 vistas aunque le pongas esfuerzo?",
         "No necesitas gastar en anuncios: entra a ImpulsaCreadores, una red donde creadores reales nos apoyamos con vistas de retención, likes, comentarios reales y suscriptores.",
-        "Al conectar tu YouTube por primera vez te regalan 15 puntos, y por cada usuario nuevo que se registre con tu enlace sumas +5 puntos para completar 20 puntos propios y publicar tu ficha gratis.",
-        `Además, solo para usuarios nuevos: el primer bono al completar 20 pts es de +50 pts, y luego por cada nuevo referido que cumpla 20 pts ¡ambos se llevan +20 pts! Pruébalo gratis: ${refLink}`,
+        "Al conectar tu YouTube por primera vez te regalan 20 puntos de bienvenida para subir tu primera ficha gratis de inmediato.",
+        `Además, solo para usuarios nuevos: ganas +5 pts si un usuario nuevo se registra con tu enlace, +50 pts ambos la 1ra vez que tu referido suba una ficha, y luego +20 pts ambos por cada referido que complete subir su ficha: ${refLink}`,
       ].join("\n"),
     },
     {
       title: "Guion 2 · Enfoque en monetización y primeros 1.000 suscriptores (Grupos / Comunidad)",
       text: [
         "Lo más difícil al empezar en YouTube no es grabar: es conseguir las primeras interacciones reales para que el algoritmo te empiece a recomendar.",
-        "En ImpulsaCreadores puedes usar la comunidad 100% gratis (15 pts de bienvenida + 5 pts por cada nuevo usuario que invites = 20 pts), y si quieres avanzar sin fila hay paquetes USDT (BEP-20) con vistas también para TikTok.",
-        `Empieza aquí (1er referido +50 pts, siguientes +20 pts c/u al completar 20 pts): ${refLink}`,
+        "En ImpulsaCreadores puedes usar la comunidad 100% gratis (20 pts de bienvenida para publicar ya), y si quieres avanzar sin fila hay paquetes USDT (BEP-20) con vistas también para TikTok.",
+        `Empieza aquí (+5 pts por nuevo registro, +50 pts ambos al subir la 1ra ficha, luego +20 pts ambos): ${refLink}`,
       ].join("\n"),
     },
     {
       title: "Guion 3 · Mensaje directo corto para otros YouTubers (WhatsApp / Telegram / Comentarios)",
       text: [
         "Hola colega creador, estoy probando ImpulsaCreadores para crecer gratis en YouTube y TikTok sin bots.",
-        `Solo para usuarios nuevos: te regalan 15 pts al iniciar, +5 pts por cada nuevo invitado registrado y al llegar a 20 pts ganamos +50 pts la 1ra vez (luego +20 pts cada uno): ${refLink}`,
+        `Solo para usuarios nuevos: te regalan 20 pts al iniciar para subir tu ficha ya, +5 pts si invitas a alguien nuevo y al subir ficha el referido ganan +50 pts ambos la 1ra vez (luego +20 pts ambos): ${refLink}`,
       ].join("\n"),
     },
   ];
@@ -4713,8 +4689,8 @@ function notifyInviteLinkCopied(link) {
   const used50 = Boolean(wallet.first50ReferralClaimed);
   showToast(
     used50
-      ? `✓ Enlace copiado. Recibes +${NEW_INVITE_REG_BONUS} pts por cada usuario nuevo que se registre y +20 pts los dos cuando cumpla 20 pts.`
-      : `✓ Enlace copiado. Recibes +${NEW_INVITE_REG_BONUS} pts apenas se registre cada usuario nuevo, +50 pts la 1ra vez al cumplir 20 pts y luego +20 pts los dos.`
+      ? `✓ Enlace copiado. Ganas +${NEW_INVITE_REG_BONUS} pts si un usuario nuevo se registra y +20 pts ambos cuando suba su ficha.`
+      : `✓ Enlace copiado. Ganas +${NEW_INVITE_REG_BONUS} pts si un usuario nuevo se registra, +50 pts ambos la 1ra vez que suba ficha y luego +20 pts ambos.`
   );
   if (els.generatedLinkPreview && link) {
     els.generatedLinkPreview.textContent = link;
@@ -4846,7 +4822,7 @@ function bindEvents() {
       const activeHandle = state.ytUser?.handle || loadUserHandle() || "@tucanal";
       const url = buildReferralUrl(activeHandle);
       try {
-        await navigator.clipboard.writeText(`Súmate gratis a ImpulsaCreadores (+15 pts al iniciar y +50 pts por referido): ${url}`);
+        await navigator.clipboard.writeText(`Súmate gratis a ImpulsaCreadores (+20 pts al iniciar y +50 pts al subir ficha): ${url}`);
         notifyInviteLinkCopied(url);
       } catch {
         showToast(`Link: ${url}`);
@@ -4873,7 +4849,7 @@ function bindEvents() {
       }
       const url = buildReferralUrl(activeHandle);
       try {
-        await navigator.clipboard.writeText(`Súmate gratis a ImpulsaCreadores (+15 pts al iniciar y +50 pts al completar 20 pts): ${url}`);
+        await navigator.clipboard.writeText(`Súmate gratis a ImpulsaCreadores (+20 pts al iniciar y +50 pts al subir ficha): ${url}`);
       } catch {
         // Ignorar
       }
@@ -5138,17 +5114,30 @@ function bindEvents() {
 
     if (apiResult && typeof apiResult.balance === "number") {
       setWalletBalanceFromServer(apiResult.balance);
-    } else if (!founderBypass && usedPts > 0) {
+      if (apiResult.referralReleased && apiResult.referralBonusAwarded > 0) {
+        const uw = loadWallet();
+        uw.referralBonusUnlocked = true;
+        uw.lockedPoints = 0;
+        saveWallet(uw, handle);
+        showToast(`🎉 ¡Ficha publicada! Se acreditaron +${apiResult.referralBonusAwarded} pts para ti y +${apiResult.referralBonusAwarded} pts para tu invitador.`);
+      }
+    } else if (!founderBypass) {
       const updatedWallet = loadWallet();
-      updatedWallet.points = Math.max(0, updatedWallet.points - usedPts);
-      updatedWallet.redemptions.push({
-        date: todayKey(),
-        creatorId: newEntry.id,
-        cost: usedPts,
-        rewardLabel: boostLabel,
-        quota: units,
-      });
-      saveWallet(updatedWallet, handle);
+      if (usedPts > 0) {
+        updatedWallet.points = Math.max(0, updatedWallet.points - usedPts);
+        updatedWallet.redemptions.push({
+          date: todayKey(),
+          creatorId: newEntry.id,
+          cost: usedPts,
+          rewardLabel: boostLabel,
+          quota: units,
+        });
+        saveWallet(updatedWallet, handle);
+      }
+      const pubRel = processDoubleReferralReleaseOnPublishLocal(handle, newEntry.invitedBy);
+      if (pubRel.unlockedNow && pubRel.bonusAdded > 0) {
+        showToast(`🎉 ¡Ficha publicada! Se acreditaron +${pubRel.bonusAdded} pts para ti y +${pubRel.bonusAdded} pts para ${formatHandle(pubRel.inviterClean)}.`);
+      }
     }
 
     const normVideo = String(newEntry.videoUrl).trim().toLowerCase();
@@ -5232,7 +5221,7 @@ function bindEvents() {
     els.generatedLinkPreview.classList.remove("hidden");
     try {
       await navigator.clipboard.writeText(link);
-      els.copyFeedback.textContent = "✓ Enlace copiado. Cuando tu 1er invitado se registre recibirás +5 pts (1 vez).";
+      els.copyFeedback.textContent = "✓ Enlace copiado: +5 pts por usuario nuevo registrado, +50 pts ambos al subir la 1ra ficha (luego +20 pts ambos).";
       notifyInviteLinkCopied(link);
     } catch {
       els.copyFeedback.textContent = "Copia tu enlace de arriba.";

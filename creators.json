@@ -31,7 +31,7 @@
     "unlockRequirementOwnPoints": 20
   },
   "pointEconomy": {
-    "welcomeBonus": 15,
+    "welcomeBonus": 20,
     "newInviteRegBonus": 5,
     "firstReferralBonus": 50,
     "repeatReferralBonus": 20,

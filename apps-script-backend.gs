@@ -26,11 +26,11 @@ const BSC_RPC_URLS = [
 const HIGH_TRAFFIC_THRESHOLD = 10; // Activa límite de 30 min solo cuando hay >10 fichas regulares
 const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
 const DAILY_USER_LIMIT = 10000; // Máximo estándar diario de Google Cloud Console (10,000 unidades/día)
-const REFERRAL_BONUS_FIRST_POINTS = 50; // Bono de 50 pts válido SOLO la primera vez por referido
-const REFERRAL_BONUS_REPEAT_POINTS = 20; // Tras el primer bono de 50 pts, ambos ganan 20 pts cada uno
-const OWN_UNLOCK_TARGET = 20; // Puntos propios requeridos para desbloquear bono y publicar ficha
-const WELCOME_BONUS_POINTS = 15; // Regalo de bienvenida único al iniciar sesión por primera vez
-const NEW_INVITE_BONUS_POINTS = 5; // +5 pts por cada usuario NUEVO que se registre con tu enlace
+const REFERRAL_BONUS_FIRST_POINTS = 50; // Bono de 50 pts válido SOLO la primera vez que un referido nuevo sube su ficha
+const REFERRAL_BONUS_REPEAT_POINTS = 20; // Tras el primer bono de 50 pts, ambos ganan 20 pts cada uno al subir ficha
+const OWN_UNLOCK_TARGET = 20; // Puntos propios requeridos para publicar ficha
+const WELCOME_BONUS_POINTS = 20; // Regalo de bienvenida único (+20 pts) al iniciar sesión por primera vez
+const NEW_INVITE_BONUS_POINTS = 5; // +5 pts inmediatos por cada usuario NUEVO que se registre con tu enlace
 const PUBLIC_CACHE_KEY = "IMPULSA_PUBLIC_FEED_V1";
 const PUBLIC_CACHE_TTL_SEC = 25;
 const ACTIVE_PRESENCE_CACHE_KEY = "IMPULSA_ACTIVE_PRESENCE_V1";
@@ -903,35 +903,10 @@ function creditWallet(handle, channelId, delta, isOwnAction) {
     found.sheet.getRange(found.rowIndex, 8).setValue(newOwn);
     const refBy = String(found.row[9] || "").trim();
     const alreadyUnlocked = String(found.row[10] || "").toLowerCase() === "si";
-    if (!alreadyUnlocked && newOwn >= OWN_UNLOCK_TARGET && refBy && normalizeHandle(refBy) !== normalizeHandle(cleanH)) {
-      const isFirst50 = !hasClaimedAction(refBy, "FIRST_50_REF_BONUS", "FIRST_50", "");
-      const bonusAwarded = isFirst50 ? REFERRAL_BONUS_FIRST_POINTS : REFERRAL_BONUS_REPEAT_POINTS;
-      if (isFirst50) {
-        getVerifySheet().appendRow([
-          now,
-          "@" + normalizeHandle(refBy),
-          "",
-          "FIRST_50_REF_BONUS",
-          "FIRST_50",
-          "Primer Bono 50 pts (" + cleanH + ")",
-          REFERRAL_BONUS_FIRST_POINTS
-        ]);
-      }
-      newBalance += bonusAwarded;
-      newEarned += bonusAwarded;
-      found.sheet.getRange(found.rowIndex, 3).setValue(newBalance);
-      found.sheet.getRange(found.rowIndex, 4).setValue(newEarned);
-      found.sheet.getRange(found.rowIndex, 9).setValue(0);
-      found.sheet.getRange(found.rowIndex, 11).setValue("si");
-      creditWallet(refBy, "", bonusAwarded, false);
+    if (refBy) {
       upsertReferralProgressServer(refBy, cleanH, {
         points: newOwn,
-        status: "completed"
-      });
-    } else if (refBy) {
-      upsertReferralProgressServer(refBy, cleanH, {
-        points: newOwn,
-        status: newOwn >= OWN_UNLOCK_TARGET ? "completed" : "in_process"
+        status: alreadyUnlocked ? "completed" : "in_process"
       });
     }
   }
@@ -939,6 +914,56 @@ function creditWallet(handle, channelId, delta, isOwnAction) {
     found.sheet.getRange(found.rowIndex, 2).setValue(String(channelId));
   }
   return newBalance;
+}
+
+function releaseReferralOnCardPublishServer(handle, channelId, fallbackInvitedBy) {
+  const cleanH = "@" + normalizeHandle(handle || channelId);
+  const found = findWalletRow(cleanH, channelId);
+  if (!found) return { released: false, bonusAwarded: 0, inviter: "" };
+
+  const alreadyUnlocked = String(found.row[10] || "").toLowerCase() === "si";
+  if (alreadyUnlocked) return { released: false, bonusAwarded: 0, inviter: String(found.row[9] || "").trim() };
+
+  let refBy = String(found.row[9] || "").trim();
+  if (!refBy && fallbackInvitedBy && Number(found.row[7] || 0) <= WELCOME_BONUS_POINTS) {
+    const cleanFb = "@" + normalizeHandle(fallbackInvitedBy);
+    if (cleanFb !== "@" && normalizeHandle(cleanFb) !== normalizeHandle(cleanH)) {
+      refBy = cleanFb;
+      found.sheet.getRange(found.rowIndex, 10).setValue(refBy);
+    }
+  }
+  if (!refBy || normalizeHandle(refBy) === normalizeHandle(cleanH)) {
+    return { released: false, bonusAwarded: 0, inviter: "" };
+  }
+
+  const now = new Date().toISOString();
+  const isFirst50 = !hasClaimedAction(refBy, "FIRST_50_REF_BONUS", "FIRST_50", "");
+  const bonusAwarded = isFirst50 ? REFERRAL_BONUS_FIRST_POINTS : REFERRAL_BONUS_REPEAT_POINTS;
+  if (isFirst50) {
+    getVerifySheet().appendRow([
+      now,
+      "@" + normalizeHandle(refBy),
+      "",
+      "FIRST_50_REF_BONUS",
+      "FIRST_50",
+      "Primer Bono 50 pts al subir ficha (" + cleanH + ")",
+      REFERRAL_BONUS_FIRST_POINTS
+    ]);
+  }
+
+  const newBalance = creditWallet(cleanH, channelId, bonusAwarded, false);
+  const refreshed = findWalletRow(cleanH, channelId);
+  if (refreshed) {
+    refreshed.sheet.getRange(refreshed.rowIndex, 9).setValue(0);
+    refreshed.sheet.getRange(refreshed.rowIndex, 11).setValue("si");
+  }
+  creditWallet(refBy, "", bonusAwarded, false);
+  upsertReferralProgressServer(refBy, cleanH, {
+    points: refreshed ? Number(refreshed.row[7] || OWN_UNLOCK_TARGET) : OWN_UNLOCK_TARGET,
+    status: "completed",
+    addPointsGenerated: bonusAwarded
+  });
+  return { released: true, bonusAwarded: bonusAwarded, inviter: refBy, balance: newBalance };
 }
 
 function debitWallet(handle, channelId, cost) {
@@ -2032,7 +2057,6 @@ function doPost(e) {
               const currentKarma = Number(rows[i][12] || 1);
               sheet.getRange(i + 1, 12).setValue(currentRefs + 1);
               sheet.getRange(i + 1, 13).setValue(currentKarma + 5);
-              creditWallet("@" + inviterClean, "", 25);
               break;
             }
           }
@@ -2040,7 +2064,6 @@ function doPost(e) {
           const aRows = aSheet.getDataRange().getValues();
           for (let j = 1; j < aRows.length; j++) {
             if (normalizeHandle(aRows[j][0]) === inviterClean && String(aRows[j][4] || "") === "active") {
-              aSheet.getRange(j + 1, 6).setValue(Number(aRows[j][5] || 0) + 1);
               aSheet.getRange(j + 1, 11).setValue(nowIso);
               break;
             }
@@ -2048,8 +2071,22 @@ function doPost(e) {
         }
       }
 
+      const relRes = releaseReferralOnCardPublishServer(formattedHandle, "", invitedBy);
+      if (relRes.released && typeof relRes.balance === "number") {
+        updatedBalance = relRes.balance;
+      }
+
       invalidatePublicCache();
-      return jsonResponse({ ok: true, id: newId, approved: AUTO_APPROVE, balance: updatedBalance, isVip200: isVipCard });
+      return jsonResponse({
+        ok: true,
+        id: newId,
+        approved: AUTO_APPROVE,
+        balance: updatedBalance,
+        isVip200: isVipCard,
+        referralReleased: Boolean(relRes.released),
+        referralBonusAwarded: Number(relRes.bonusAwarded || 0),
+        bonusUnlocked: Boolean(relRes.released)
+      });
     }
 
     if (action === "delete_creator") {
