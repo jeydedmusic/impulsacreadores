@@ -30,6 +30,8 @@
     "unlockRequirementOwnPoints": 20
   },
   "pointEconomy": {
+    "welcomeBonus": 15,
+    "shareLinkBonus": 5,
     "viewCost": 2,
     "likeCost": 3,
     "commentCost": 5,
@@ -38,22 +40,8 @@
     "creatorViewReward": 4,
     "creatorCommentReward": 6,
     "creatorLikeReward": 4,
-    "referralReward": 20
+    "referralReward": 50
   },
-  "founder": {
-    "id": "founder-main",
-    "name": "JeydedMusic",
-    "handle": "@JeydedMusic",
-    "channelId": "UC3XMJ61-6qThDqHWQ0zYrXw",
-    "category": "Música y Producción",
-    "channelUrl": "https://www.youtube.com/@JeydedMusic",
-    "featuredVideoUrl": "",
-    "featuredVideoTitle": "Beats e instrumentales Afro R&B, Afrobeats y ritmos urbanos",
-    "goalLabel": "Acciones disponibles: Suscribir (+20) · Like (+4) · Comentario (+6) · Vista (+4)",
-    "pitch": "Productor musical y creador de ImpulsaCreadores. Completa acciones en mi canal (suscribirte, dar like, comentar o ver) para sumar puntos rápidos y habilitar tu ficha.",
-    "collabIdea": "Abierto a colaboraciones con cantantes, creadores que necesiten beats y canales de música.",
-    "rewardPoints": 20,
-    "isFounder": true
-  },
+  "founder": null,
   "creators": []
 }

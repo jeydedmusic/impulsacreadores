@@ -21,6 +21,8 @@ const HIGH_TRAFFIC_THRESHOLD = 10;
 const ORDER_MAX_MS = 30 * 60 * 1000;
 const OWN_POINTS_UNLOCK_TARGET = 20;
 const LOCKED_REFERRAL_BONUS = 50;
+const WELCOME_LOGIN_BONUS = 15;
+const SHARE_LINK_BONUS = 5;
 const ADMIN_EMAIL = "jeydedmusic@gmail.com";
 const DEFAULT_BEP20_WALLET = "0xbec39de5065622d420b8f301dd3d9aa94035b46b";
 
@@ -98,6 +100,7 @@ const els = {
   heroOwnProgressCount: document.getElementById("heroOwnProgressCount"),
   heroUnlockProgressFill: document.getElementById("heroUnlockProgressFill"),
   heroUnlockProgressNote: document.getElementById("heroUnlockProgressNote"),
+  btnHeroShareTask: document.getElementById("btnHeroShareTask"),
   btnYouTubeLogin: document.getElementById("btnYouTubeLogin"),
   btnHeroYouTubeLogin: document.getElementById("btnHeroYouTubeLogin"),
   ytUserChip: document.getElementById("ytUserChip"),
@@ -486,6 +489,8 @@ function createEmptyWallet() {
     lockedPoints: 0,
     ownEarnedPoints: 0,
     referralBonusUnlocked: false,
+    welcomeBonusClaimed: false,
+    shareLinkBonusClaimed: false,
     referredBy: "",
     founderSubVerified: false,
     hasVip200: false,
@@ -500,6 +505,8 @@ function sanitizeWallet(parsed) {
     lockedPoints: Math.max(0, Number(parsed?.lockedPoints || 0)),
     ownEarnedPoints: Math.max(0, Number(parsed?.ownEarnedPoints || 0)),
     referralBonusUnlocked: Boolean(parsed?.referralBonusUnlocked),
+    welcomeBonusClaimed: Boolean(parsed?.welcomeBonusClaimed),
+    shareLinkBonusClaimed: Boolean(parsed?.shareLinkBonusClaimed),
     referredBy: String(parsed?.referredBy || ""),
     founderSubVerified: Boolean(parsed?.founderSubVerified),
     hasVip200: Boolean(parsed?.hasVip200),
@@ -571,7 +578,7 @@ function isPublishingUnlocked(wallet = loadWallet()) {
   const ownPts = Number(wallet.ownEarnedPoints || 0);
   const availPts = Number(wallet.points || 0);
   const metRequirement = ownPts >= OWN_POINTS_UNLOCK_TARGET || Boolean(wallet.hasPaidPackage || wallet.hasVip200);
-  return metRequirement && availPts >= 2;
+  return metRequirement && availPts >= 1;
 }
 
 function loadReferralsLocal() {
@@ -747,13 +754,13 @@ function updateOwnPointsGateUi() {
     if (isAdmin) {
       els.ownPointsGateMsg.textContent =
         "Modo Administrador (jeydedmusic@gmail.com): puedes publicar fichas sin puntos y siempre tendrán prioridad #1.";
-    } else if (ownPts >= OWN_POINTS_UNLOCK_TARGET && availPts < 2) {
+    } else if (ownPts >= OWN_POINTS_UNLOCK_TARGET && availPts < 1) {
       els.ownPointsGateMsg.textContent =
         "Ya gastaste tus puntos disponibles (0 pts). Reúne o recarga puntos en la vitrina antes de subir otra ficha; solo el Admin publica sin puntos.";
     } else {
       els.ownPointsGateMsg.textContent = unlocked
-        ? `¡Objetivo cumplido! Tienes ${availPts} pts disponibles para aplicar (mín. 2 pts) y publicar tu ficha.`
-        : `Te faltan ${Math.max(0, OWN_POINTS_UNLOCK_TARGET - ownPts)} puntos propios en la vitrina (o un paquete USDT) para habilitar tu ficha. Solo el Administrador publica sin puntos.`;
+        ? `¡Objetivo cumplido! Tienes ${availPts} pts disponibles para aplicar y publicar tu ficha.`
+        : `Al iniciar recibes +15 pts de bienvenida y +5 pts al compartir tu enlace por primera vez. Te faltan ${Math.max(0, OWN_POINTS_UNLOCK_TARGET - ownPts)} puntos propios (o un paquete USDT) para habilitar tu ficha.`;
     }
   }
   if (els.btnSubmitChannel) {
@@ -925,10 +932,6 @@ async function removeCreatorCard(creator) {
   const remaining = loadLocalCreators().filter((c) => String(c.id) !== String(creator.id));
   saveLocalCreators(remaining);
   state.creators = state.creators.filter((c) => String(c.id) !== String(creator.id));
-  if (!state.creators.some((c) => isFounderEntry(c)) && state.founder) {
-    const pinned = buildPinnedFounderCard();
-    if (pinned) state.creators.push(pinned);
-  }
   renderWalletAndStats();
   renderCategories();
   renderCreators();
@@ -1050,27 +1053,7 @@ async function loadShardChunk(category, page) {
 }
 
 function buildPinnedFounderCard() {
-  if (!state.founder) return null;
-  const f = state.founder;
-  return {
-    id: f.id || "founder-main",
-    name: f.name || "JeydedMusic",
-    handle: f.handle || "@JeydedMusic",
-    channelId: f.channelId || "",
-    category: f.category || "Música y Producción",
-    channelUrl: f.channelUrl || "https://www.youtube.com/@JeydedMusic",
-    videoUrl: f.featuredVideoUrl || "",
-    pitch: f.pitch || "Completa acciones en mi canal (Suscribir +20 pts, Like +4, Comentar +6, Ver +4) para sumar tus puntos iniciales.",
-    boostGoal: "Suscribir (+20) · Comentar (+6) · Like (+4) · Ver (+4)",
-    boostPoints: 0,
-    supportsReceived: 0,
-    openToCollab: true,
-    tier: "founder",
-    referrals: 0,
-    karma: 100,
-    rewardPoints: Number(f.rewardPoints || 20),
-    isFounder: true,
-  };
+  return null;
 }
 
 function getActivePartnerRecord(handle = "") {
@@ -1213,14 +1196,6 @@ async function init() {
       return !seenIds.has(String(c.id)) && !seenVideos.has(key);
     });
     const merged = [...localEntries, ...dedupedRemote];
-
-    // @JeydedMusic se incluye en la vitrina inferior como tarjeta/opción de acciones (no bloqueo inicial)
-    const hasFounderInList = merged.some((c) => isFounderEntry(c));
-    if (!hasFounderInList && state.founder) {
-      const pinned = buildPinnedFounderCard();
-      if (pinned) merged.push(pinned);
-    }
-
     state.creators = merged;
   } catch (err) {
     console.error("No se pudo cargar creators.json:", err);
@@ -1404,7 +1379,7 @@ function renderMyChannelPanel() {
     els.myChannelTitle.textContent = state.ytUser?.title ? `${state.ytUser.title} (${activeHandle})` : activeHandle;
     els.myChannelMeta.textContent = unlocked
       ? "Ya puedes subir y publicar tu ficha gratis."
-      : "Completa acciones en la vitrina (@JeydedMusic u otros creadores) para liberar tu bono y habilitar tu ficha.";
+      : "Comparte tu enlace por primera vez (+5 pts) o apoya creadores en la vitrina para llegar a 20 pts propios y publicar tu ficha.";
     els.myChannelTurns.textContent = "0";
     els.myChannelSupports.textContent = "0";
     els.myChannelRefs.textContent = "0";
@@ -1413,7 +1388,13 @@ function renderMyChannelPanel() {
 
 async function syncWalletFromServer(handle, accessToken) {
   if (!state.creatorsApiUrl) return;
-  const res = await syncApiAction({ action: "get_wallet", handle, accessToken });
+  const localBefore = loadWallet();
+  const res = await syncApiAction({
+    action: "get_wallet",
+    handle,
+    accessToken,
+    referredBy: state.referredBy || localBefore.referredBy || "",
+  });
   if (res && res.dailyLimitReached) {
     showToast(res.error || "Límite diario de 1.000 usuarios alcanzado. Intenta mañana.");
   }
@@ -1434,6 +1415,8 @@ async function syncWalletFromServer(handle, accessToken) {
       if (typeof res.lockedPoints === "number" && !wallet.referralBonusUnlocked) {
         wallet.lockedPoints = Math.max(wallet.lockedPoints, res.lockedPoints);
       }
+      if (res.welcomeBonusClaimed || res.welcomeGranted) wallet.welcomeBonusClaimed = true;
+      if (res.shareLinkBonusClaimed) wallet.shareLinkBonusClaimed = true;
       if (res.bonusUnlocked) {
         wallet.referralBonusUnlocked = true;
         wallet.lockedPoints = 0;
@@ -1447,6 +1430,8 @@ async function syncWalletFromServer(handle, accessToken) {
       if (Array.isArray(res.claimedKeys) && res.claimedKeys.length > 0) {
         const mergedSet = new Set([...(wallet.supportedIdsToday || []), ...res.claimedKeys]);
         wallet.supportedIdsToday = Array.from(mergedSet);
+        if (res.claimedKeys.includes("WELCOME_LOGIN")) wallet.welcomeBonusClaimed = true;
+        if (res.claimedKeys.includes("SHARE_REF_LINK")) wallet.shareLinkBonusClaimed = true;
       }
       saveWallet(wallet, handle);
     }
@@ -1612,6 +1597,17 @@ async function connectYouTubeAccount(opts = {}) {
       registerPendingReferralLocal(state.referredBy, handle);
     }
 
+    const wWelcome = loadWallet();
+    let grantedWelcomeLocal = false;
+    if (!wWelcome.welcomeBonusClaimed && Number(wWelcome.ownEarnedPoints || 0) === 0 && !wWelcome.supportedIdsToday.includes("WELCOME_LOGIN")) {
+      wWelcome.welcomeBonusClaimed = true;
+      wWelcome.points += WELCOME_LOGIN_BONUS;
+      wWelcome.ownEarnedPoints += WELCOME_LOGIN_BONUS;
+      wWelcome.supportedIdsToday.push("WELCOME_LOGIN");
+      saveWallet(wWelcome, handle);
+      grantedWelcomeLocal = true;
+    }
+
     updateYouTubeAuthUi();
     refreshAutoInviteLink(true);
     updateOwnPointsGateUi();
@@ -1621,6 +1617,9 @@ async function connectYouTubeAccount(opts = {}) {
     renderMyChannelPanel();
     renderPartnerSection();
     renderAdminSection();
+    if (grantedWelcomeLocal) {
+      showToast(`🎁 ¡Bienvenido/a ${handle}! Recibiste +${WELCOME_LOGIN_BONUS} pts de regalo. Comparte tu enlace (+${SHARE_LINK_BONUS} pts) para llegar a 20 pts y subir tu ficha.`);
+    }
     await syncWalletFromServer(handle, acquiredToken);
     if (isAdminUser()) {
       await refreshAdminFromServer({ silent: true });
@@ -1733,10 +1732,27 @@ function renderWalletAndStats() {
   if (els.heroLockedBadge) els.heroLockedBadge.textContent = `${wallet.lockedPoints} pts`;
   if (els.heroOwnProgressCount) els.heroOwnProgressCount.textContent = `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} pts`;
   if (els.heroUnlockProgressFill) els.heroUnlockProgressFill.style.width = `${pct}%`;
+  const hasConnected = Boolean(state.ytUser?.handle || loadUserHandle());
+  const shareDone = Boolean(wallet.shareLinkBonusClaimed || wallet.supportedIdsToday.includes("SHARE_REF_LINK"));
   if (els.heroUnlockProgressNote) {
-    els.heroUnlockProgressNote.textContent = unlocked
-      ? "✓ Meta alcanzada. Ya puedes crear tu ficha y canjear tus puntos."
-      : `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} puntos propios para liberar bonos y subir tu ficha gratis.`;
+    if (!hasConnected) {
+      els.heroUnlockProgressNote.textContent = `+${WELCOME_LOGIN_BONUS} pts al conectar YouTube + ${SHARE_LINK_BONUS} pts al compartir tu link (1ra vez).`;
+    } else if (unlocked) {
+      els.heroUnlockProgressNote.textContent = "✓ Meta 20/20 alcanzada. Ya puedes subir tu ficha y ganar +50 pts por referido.";
+    } else if (!shareDone) {
+      els.heroUnlockProgressNote.textContent = `Comparte tu enlace de referido por primera vez (+${SHARE_LINK_BONUS} pts) para completar 20 pts propios.`;
+    } else {
+      els.heroUnlockProgressNote.textContent = `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} puntos propios para liberar +50 pts y subir tu ficha.`;
+    }
+  }
+  if (els.btnHeroShareTask) {
+    els.btnHeroShareTask.textContent = !hasConnected
+      ? "Conectar (+15 pts)"
+      : !shareDone
+        ? `Compartir Link (+${SHARE_LINK_BONUS} pts)`
+        : unlocked
+          ? "+ Subir Ficha Gratis"
+          : "Ir a la Vitrina ↓";
   }
 
   const totalCount = state.manifest?.totalCreators || state.creators.length;
@@ -1767,11 +1783,7 @@ function renderCategories() {
       if (state.manifest) {
         state.manifestChunkPage = 1;
         const chunk = await loadShardChunk(cat, 1);
-        const pinned = buildPinnedFounderCard();
         state.creators = [...loadLocalCreators().map((c) => ({ ...c, isLocalPreview: true })), ...chunk];
-        if (pinned && !state.creators.some((c) => isFounderEntry(c))) {
-          state.creators.push(pinned);
-        }
       }
       renderCategories();
       renderCreators();
@@ -1879,12 +1891,10 @@ function getFilteredCreators() {
 
   // Prioridad #1 para fichas publicadas por el Admin, VIP/Cola en medio, y ficha base del fundador como opción fija
   return [...filtered].sort((a, b) => {
-    const aAdminCard = (Boolean(a.isAdminPriority) || (isFounderEntry(a) && String(a.id) !== "founder-main"));
-    const bAdminCard = (Boolean(b.isAdminPriority) || (isFounderEntry(b) && String(b.id) !== "founder-main"));
+    const aAdminCard = (Boolean(a.isAdminPriority) || isFounderEntry(a));
+    const bAdminCard = (Boolean(b.isAdminPriority) || isFounderEntry(b));
     if (aAdminCard && !bAdminCard) return -1;
     if (!aAdminCard && bAdminCard) return 1;
-    if (isFounderEntry(a) && !isFounderEntry(b)) return 1;
-    if (!isFounderEntry(a) && isFounderEntry(b)) return -1;
     const posA = orderedIds.get(String(a.id)) || 999999;
     const posB = orderedIds.get(String(b.id)) || 999999;
     return posA - posB;
@@ -1990,6 +2000,9 @@ function renderCreators() {
   if (allFiltered.length === 0) {
     els.emptyState.classList.remove("hidden");
     els.loadMoreWrap.classList.add("hidden");
+    if (els.firstMembersPrompt) {
+      els.firstMembersPrompt.classList.toggle("hidden", state.creators.length > 0);
+    }
     return;
   }
   els.emptyState.classList.add("hidden");
@@ -3348,23 +3361,23 @@ function buildPartnerScripts(refLink) {
       text: [
         "¿Subes videos a YouTube y te quedas en 10 o 20 vistas aunque le pongas esfuerzo?",
         "No necesitas gastar en anuncios: entra a ImpulsaCreadores, una red donde creadores reales nos apoyamos con vistas de retención, likes, comentarios reales y suscriptores.",
-        "Entras gratis, haces tus primeros puntos apoyando otros canales y además recibes un bono de +50 puntos (= 5 suscriptores) que se libera al llegar a 20 puntos propios.",
-        `Pruébalo gratis con mi enlace: ${refLink}`,
+        "Al conectar tu YouTube por primera vez te regalan 15 puntos, y al compartir tu enlace sumas +5 puntos para completar 20 puntos propios y publicar tu ficha gratis.",
+        `Además, si entras con mi link y completas tus primeros 20 pts propios, ¡ambos ganamos +50 puntos de regalo! Pruébalo gratis: ${refLink}`,
       ].join("\n"),
     },
     {
       title: "Guion 2 · Enfoque en monetización y primeros 1.000 suscriptores (Grupos / Comunidad)",
       text: [
         "Lo más difícil al empezar en YouTube no es grabar: es conseguir las primeras interacciones reales para que el algoritmo te empiece a recomendar.",
-        "En ImpulsaCreadores puedes usar la comunidad 100% gratis ganando puntos por interactuar, y si quieres avanzar sin hacer fila en cola, hay paquetes acelerados en USDT (BEP-20) con prioridad máxima en el plan VIP.",
-        `Empieza aquí y llévate +50 pts bloqueados (= 5 suscriptores) de bienvenida: ${refLink}`,
+        "En ImpulsaCreadores puedes usar la comunidad 100% gratis (15 pts de bienvenida + 5 pts al compartir tu link = 20 pts), y si quieres avanzar sin fila hay paquetes USDT (BEP-20) con vistas también para TikTok.",
+        `Empieza aquí y llévate +50 pts (= 5 suscriptores) al completar 20 pts propios: ${refLink}`,
       ].join("\n"),
     },
     {
       title: "Guion 3 · Mensaje directo corto para otros YouTubers (WhatsApp / Telegram / Comentarios)",
       text: [
-        "Hola colega creador, estoy probando ImpulsaCreadores para intercambiar vistas reales, likes y suscriptores con otros canales en español sin bots.",
-        `Si entras con mi link ambos ganamos 50 puntos (= 5 suscriptores) apenas sumes tus primeros 20 puntos apoyando en la vitrina: ${refLink}`,
+        "Hola colega creador, estoy probando ImpulsaCreadores para crecer gratis en YouTube y TikTok sin bots.",
+        `Al entrar con mi link recibes 15 pts de bienvenida, sumas +5 pts compartiendo tu enlace y ambos ganamos +50 puntos (= 5 suscriptores) al completar los primeros 20 pts: ${refLink}`,
       ].join("\n"),
     },
   ];
@@ -4571,6 +4584,61 @@ async function refreshAdminFromServer(opts = {}) {
 
 /* ==================== EVENTOS ==================== */
 
+async function claimFirstShareBonus() {
+  const activeHandle = formatHandle(state.ytUser?.handle || loadUserHandle() || "");
+  if (!normalizeHandle(activeHandle)) return { ok: false, notLoggedIn: true };
+
+  const walletBefore = loadWallet();
+  const alreadyLocal = Boolean(walletBefore.shareLinkBonusClaimed || walletBefore.supportedIdsToday.includes("SHARE_REF_LINK"));
+  if (alreadyLocal && !(state.creatorsApiUrl && state.apiAvailable)) {
+    return { ok: true, alreadyClaimed: true };
+  }
+
+  if (state.creatorsApiUrl && state.apiAvailable) {
+    const res = await syncApiAction({
+      action: "claim_share_bonus",
+      handle: activeHandle,
+      accessToken: state.oauthToken || "",
+    });
+    if (res && res.ok) {
+      const w = loadWallet();
+      w.shareLinkBonusClaimed = true;
+      if (!w.supportedIdsToday.includes("SHARE_REF_LINK")) w.supportedIdsToday.push("SHARE_REF_LINK");
+      if (typeof res.balance === "number") w.points = Math.max(0, res.balance);
+      if (typeof res.ownEarnedPoints === "number") w.ownEarnedPoints = Math.max(w.ownEarnedPoints, res.ownEarnedPoints);
+      if (typeof res.lockedPoints === "number") w.lockedPoints = res.lockedPoints;
+      if (res.bonusUnlocked) {
+        w.referralBonusUnlocked = true;
+        w.lockedPoints = 0;
+      }
+      saveWallet(w, activeHandle);
+      renderWalletAndStats();
+      renderMyChannelPanel();
+      renderPartnerSection();
+      updateOwnPointsGateUi();
+      if (!res.alreadyClaimed) {
+        showToast(
+          res.bonusReleasedNow
+            ? `🎉 ¡+${SHARE_LINK_BONUS} pts por compartir tu enlace! Completaste 20 pts propios y se liberaron +${LOCKED_REFERRAL_BONUS} pts para ti y quien te refirió.`
+            : `✓ ¡+${SHARE_LINK_BONUS} pts sumados por compartir tu enlace por primera vez!`
+        );
+      }
+      return res;
+    }
+  }
+
+  if (!alreadyLocal) {
+    const w = loadWallet();
+    w.shareLinkBonusClaimed = true;
+    if (!w.supportedIdsToday.includes("SHARE_REF_LINK")) w.supportedIdsToday.push("SHARE_REF_LINK");
+    saveWallet(w, activeHandle);
+    creditVerifiedPoints(null, SHARE_LINK_BONUS, false, null, true);
+    showToast(`✓ ¡+${SHARE_LINK_BONUS} pts propios acreditados por compartir tu enlace por primera vez!`);
+    return { ok: true, alreadyClaimed: false, pointsAdded: SHARE_LINK_BONUS };
+  }
+  return { ok: true, alreadyClaimed: true };
+}
+
 function bindEvents() {
   if (els.btnDismissRef) {
     els.btnDismissRef.addEventListener("click", () => {
@@ -4695,11 +4763,43 @@ function bindEvents() {
       const activeHandle = state.ytUser?.handle || loadUserHandle() || "@tucanal";
       const url = buildReferralUrl(activeHandle);
       try {
-        await navigator.clipboard.writeText(`Súmate gratis a ImpulsaCreadores para crecer en YouTube: ${url}`);
+        await navigator.clipboard.writeText(`Súmate gratis a ImpulsaCreadores (+15 pts al iniciar y +50 pts por referido): ${url}`);
         showToast("✓ Tu enlace de invitación fue copiado.");
       } catch {
         showToast(`Link: ${url}`);
       }
+      await claimFirstShareBonus();
+    });
+  }
+
+  if (els.btnHeroShareTask) {
+    els.btnHeroShareTask.addEventListener("click", async () => {
+      const activeHandle = state.ytUser?.handle || loadUserHandle() || "";
+      if (!normalizeHandle(activeHandle)) {
+        await connectYouTubeAccount({ forceSelect: true });
+        return;
+      }
+      const wallet = loadWallet();
+      const shareDone = Boolean(wallet.shareLinkBonusClaimed || wallet.supportedIdsToday.includes("SHARE_REF_LINK"));
+      if (shareDone) {
+        if (isPublishingUnlocked(wallet)) {
+          openJoinModal();
+        } else {
+          document.getElementById("directorio")?.scrollIntoView({ behavior: "smooth" });
+        }
+        return;
+      }
+      const url = buildReferralUrl(activeHandle);
+      try {
+        await navigator.clipboard.writeText(`Súmate gratis a ImpulsaCreadores (+15 pts al iniciar y +50 pts al completar 20 pts): ${url}`);
+      } catch {
+        // Ignorar
+      }
+      if (els.generatedLinkPreview) {
+        els.generatedLinkPreview.textContent = url;
+        els.generatedLinkPreview.classList.remove("hidden");
+      }
+      await claimFirstShareBonus();
     });
   }
 
@@ -5059,6 +5159,7 @@ function bindEvents() {
     } catch {
       els.copyFeedback.textContent = "Copia tu enlace de arriba.";
     }
+    await claimFirstShareBonus();
   });
 
   document.querySelectorAll(".btn-pay-pack[data-pack-id]").forEach((btn) => {

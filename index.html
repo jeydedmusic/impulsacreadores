@@ -16,7 +16,7 @@
 <body>
   <div id="referralBanner" class="ref-banner hidden" role="status">
     <div class="container ref-banner-inner">
-      <span>Invitado/a por <strong id="refInviterHandle">@socio</strong> · Tienes <strong>+50 pts en estado Bloqueado (= 5 suscriptores)</strong>. Suma 20 puntos propios en la vitrina para liberarlos y hacer que ambos ganen +50 pts.</span>
+      <span>Invitado/a por <strong id="refInviterHandle">@socio</strong> · Tienes <strong>+50 pts en estado Bloqueado (= 5 suscriptores)</strong>. Conecta tu YouTube (<strong>+15 pts de regalo</strong>) y comparte tu enlace (<strong>+5 pts</strong>) para completar 20 puntos propios y hacer que ambos ganen +50 pts.</span>
       <button id="btnDismissRef" type="button" class="ref-dismiss" aria-label="Ocultar aviso">✕</button>
     </div>
   </div>
@@ -87,13 +87,13 @@
             <div class="pill">RED DE APOYO 100% ORGÁNICA · CERO BOTS</div>
             <h1>Deja de pelear solo contra el algoritmo y <span>crece en comunidad</span></h1>
             <p class="hero-subtitle">
-              Gana suscriptores, likes, comentarios y vistas en YouTube —o <strong>vistas reales en TikTok (15s)</strong>— de forma <strong>100% orgánica</strong> apoyando a otros creadores. Suma puntos interactuando, publica tu ficha en la vitrina o genera ingresos semanales como socio.
+              Inicia sesión con YouTube y llévate <strong>+15 puntos de regalo</strong> al instante; comparte tu enlace por primera vez (<strong>+5 pts</strong>) para llegar a 20 puntos propios y sube tu ficha gratis. Si fuiste referido, <strong>ambos ganan +50 pts</strong> al completar esos 20 puntos. Canjea por vistas, likes, comentarios, suscriptores en YouTube o <strong>vistas en TikTok (15s)</strong>.
             </p>
 
             <div class="hero-instruction-tags" aria-label="Cómo funciona en 3 pasos">
-              <span class="hero-step-tag"><strong>1.</strong> Conecta tu YouTube</span>
-              <span class="hero-step-tag"><strong>2.</strong> Apoya canales (+20 pts propios)</span>
-              <span class="hero-step-tag"><strong>3.</strong> Canjea en YouTube o Vistas TikTok</span>
+              <span class="hero-step-tag"><strong>1.</strong> Conecta YouTube (+15 pts regalo)</span>
+              <span class="hero-step-tag"><strong>2.</strong> Comparte tu link (+5 pts = 20 pts)</span>
+              <span class="hero-step-tag"><strong>3.</strong> Sube tu ficha y gana +50 pts x referido</span>
               <span class="hero-step-tag is-gold"><strong>★</strong> O impulsa con paquetes / socios 30%</span>
             </div>
 
@@ -186,11 +186,11 @@
 
                 <div class="compact-progress-foot">
                   <p id="heroUnlockProgressNote" class="muted" style="margin:0;font-size:0.73rem;line-height:1.3;">
-                    Meta para publicar gratis (20 pts propios)
+                    +15 pts al iniciar sesión + 5 pts al compartir tu enlace (primera vez).
                   </p>
-                  <a href="#directorio" class="btn btn-primary btn-compact-cta">
-                    Sumar Puntos ↓
-                  </a>
+                  <button id="btnHeroShareTask" type="button" class="btn btn-primary btn-compact-cta">
+                    Compartir Link (+5 pts)
+                  </button>
                 </div>
               </div>
             </aside>
@@ -222,7 +222,7 @@
               <div id="unlockProgressBarFill" class="progress-fill" style="width: 0%"></div>
             </div>
             <span id="unlockProgressText" class="muted" style="font-size:0.82rem;">
-              0 / 20 puntos propios para liberar tu bono y subir tu plantilla.
+              +15 pts al iniciar + 5 pts al compartir tu enlace por primera vez = 20 pts propios para liberar +50 pts y publicar tu ficha.
             </span>
           </div>
 
@@ -268,16 +268,16 @@
           </div>
 
           <div class="growth-priority-grid">
-            <!-- Tarjeta 1: 20 puntos y ficha gratis -->
+            <!-- Tarjeta 1: 15 pts bienvenida + 5 pts compartir = 20 puntos y ficha gratis -->
             <article class="priority-card is-featured">
               <div>
                 <div class="priority-card-top">
-                  <span class="badge badge-founder">+20 pts</span>
-                  <span class="muted" style="font-size:0.78rem;">Paso esencial</span>
+                  <span class="badge badge-founder">+15 + 5 = 20 pts</span>
+                  <span class="muted" style="font-size:0.78rem;">Bienvenida + Compartir</span>
                 </div>
-                <h3>Gana tus 20 puntos propios y sube tu ficha gratis</h3>
+                <h3>15 pts al iniciar y 5 pts al compartir tu link</h3>
                 <p>
-                  Interactúa en la vitrina de abajo (ver 15s, like, comentario o suscripción) y canjea tus puntos por acciones en YouTube o <strong>vistas en TikTok</strong>.
+                  Conecta tu YouTube por primera vez para recibir <strong>15 pts de regalo</strong>, luego comparte tu enlace de referido una vez (<strong>+5 pts</strong>) para completar 20 pts propios y subir tu ficha gratis.
                 </p>
               </div>
               <div class="priority-card-actions">
@@ -296,7 +296,7 @@
                 </div>
                 <h3>Invita amigos y ganan 50 puntos los dos</h3>
                 <p>
-                  Quien entra con tu enlace gana +50 pts al completar sus 20 puntos propios en la vitrina, y tú también recibes +50 pts en ese momento.
+                  Comparte tu enlace (ganas <strong>+5 pts</strong> la primera vez). Al entrar tu invitado (+15 pts) y completar sus primeros 20 puntos propios, <strong>ambos reciben +50 pts</strong> automáticamente.
                 </p>
               </div>
               <div class="priority-card-actions">
@@ -594,8 +594,8 @@
               <p>Significa que elegiste un correo Gmail sin canal en YouTube. Pulsa de nuevo <strong>Conectar YouTube</strong> (se abrirá el selector de cuentas) para elegir otro correo que sí tenga canal, o crea tu canal en 10 segundos en youtube.com y vuelve a conectar.</p>
             </details>
             <details class="faq-item">
-              <summary>¿Cómo puedo publicar mi ficha gratis y qué requisitos aplican?</summary>
-              <p>Completa acciones reales en la vitrina (ver 15s, dar like, comentar o suscribirte en @JeydedMusic u otros canales) hasta reunir tus primeros <strong>20 puntos propios</strong> (o adquiere un paquete USDT BEP-20). Con eso se desbloquea tu bono pendiente y la publicación de tu ficha.</p>
+              <summary>¿Cómo puedo publicar mi ficha gratis y cómo gano los primeros 20 puntos?</summary>
+              <p>Al conectar tu cuenta de YouTube por primera vez recibes <strong>15 puntos de regalo</strong>. Luego compartes tu enlace de referido una vez para sumar <strong>+5 puntos</strong> (o apoyas canales en la vitrina) y al alcanzar <strong>20 puntos propios</strong> se desbloquea la subida de tu ficha y el bono de <strong>+50 puntos</strong> para ti y quien te refirió.</p>
             </details>
             <details class="faq-item">
               <summary>¿Cómo funciona la validación automática de pagos USDT (Red BEP-20)?</summary>
@@ -1245,7 +1245,7 @@
           <span id="ownPointsBadge" class="badge badge-founder">0 / 20 pts</span>
         </div>
         <p id="ownPointsGateMsg" class="muted">
-          Completa acciones en la vitrina (suscribir, dar like, comentar y ver videos en @JeydedMusic u otros canales) hasta llegar a 20 puntos propios. Al lograrlo se liberan tus bonos y queda habilitada la subida de fichas.
+          Al conectar tu YouTube por primera vez recibes <strong>+15 pts de bienvenida</strong>. Comparte tu enlace de referido una vez (<strong>+5 pts</strong>) o apoya canales en la vitrina hasta completar <strong>20 puntos propios</strong> para liberar bonos (+50 pts si fuiste referido) y subir tu ficha gratis.
         </p>
         <div class="progress-track">
           <div id="modalUnlockProgressFill" class="progress-fill" style="width: 0%"></div>

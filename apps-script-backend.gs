@@ -28,6 +28,8 @@ const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
 const DAILY_USER_LIMIT = 1000; // Límite diario para mantener ligera y sin sobrecarga la plataforma
 const REFERRAL_BONUS_POINTS = 50; // Bono doble (50 pts = 5 suscriptores para invitado e invitador)
 const OWN_UNLOCK_TARGET = 20; // Puntos propios requeridos para desbloquear bono y publicar ficha
+const WELCOME_BONUS_POINTS = 15; // Regalo de bienvenida al iniciar sesión por primera vez
+const SHARE_LINK_BONUS_POINTS = 5; // Recompensa única la primera vez que comparte su enlace de referido
 const PUBLIC_CACHE_KEY = "IMPULSA_PUBLIC_FEED_V1";
 const PUBLIC_CACHE_TTL_SEC = 25;
 const ACTIVE_PRESENCE_CACHE_KEY = "IMPULSA_ACTIVE_PRESENCE_V1";
@@ -354,7 +356,8 @@ function runMonthlyCleanupServer(forceRun) {
     return String(r[5] || "") !== "paid";
   });
   const deletedVerifies = purgeRowsOlderThanMonthStart(getVerifySheet(), 0, function (r) {
-    return String(r[3] || "") === "FOUNDER_SUB";
+    const t = String(r[3] || "");
+    return t === "FOUNDER_SUB" || t === "WELCOME_LOGIN" || t === "SHARE_REF_LINK";
   });
   const deletedRefs = purgeRowsOlderThanMonthStart(getReferralsSheet(), 7, null);
   const deletedFinishedCards = purgeRowsOlderThanMonthStart(getSheet(), 1, function (r) {
@@ -1161,18 +1164,25 @@ function getClaimedKeysForUser(handle, channelId) {
       addKey("LIKE:" + target);
     } else if (tipo === "FOUNDER_SUB") {
       addKey("FOUNDER_SUB");
+    } else if (tipo === "WELCOME_LOGIN") {
+      addKey("WELCOME_LOGIN");
+    } else if (tipo === "SHARE_REF_LINK") {
+      addKey("SHARE_REF_LINK");
     }
   }
   return list;
 }
 
-function hasClaimedAction(handle, tipo, targetId) {
+function hasClaimedAction(handle, tipo, targetId, channelId) {
   const clean = normalizeHandle(handle);
   const vSheet = getVerifySheet();
   const rows = vSheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
+    const matchUser =
+      (clean && normalizeHandle(rows[i][1]) === clean) ||
+      (channelId && String(rows[i][2] || "") === String(channelId));
     if (
-      normalizeHandle(rows[i][1]) === clean &&
+      matchUser &&
       String(rows[i][3]) === tipo &&
       String(rows[i][4]) === String(targetId)
     ) {
@@ -1464,6 +1474,7 @@ function doGet() {
       orderQuota: Number(r[20] || 0),
       orderStartSupports: Number(r[21] || 0),
       isVip200: String(r[22] || "").toLowerCase() === "si" || r[22] === true,
+      isAdminPriority: String(r[18] || "").toLowerCase() === "fundador",
       platform: platform,
       orderFinished: isFinished
     });
@@ -1579,6 +1590,41 @@ function doPost(e) {
       } else if (foundRow && chId && !foundRow.row[1]) {
         foundRow.sheet.getRange(foundRow.rowIndex, 2).setValue(String(chId));
       }
+
+      const incomingRef = String(payload.referredBy || "").trim();
+      if (incomingRef && foundRow) {
+        const cleanInviter = "@" + normalizeHandle(incomingRef);
+        const cleanUser = "@" + normalizeHandle(effectiveHandle);
+        if (
+          cleanInviter !== "@" &&
+          cleanInviter !== cleanUser &&
+          !String(foundRow.row[9] || "").trim() &&
+          String(foundRow.row[10] || "").toLowerCase() !== "si" &&
+          Number(foundRow.row[7] || 0) < OWN_UNLOCK_TARGET
+        ) {
+          foundRow.sheet.getRange(foundRow.rowIndex, 10).setValue(cleanInviter);
+          foundRow.sheet.getRange(foundRow.rowIndex, 9).setValue(Math.max(Number(foundRow.row[8] || 0), REFERRAL_BONUS_POINTS));
+          upsertReferralProgressServer(cleanInviter, cleanUser, { points: Number(foundRow.row[7] || 0) });
+          foundRow = findWalletRow(effectiveHandle, chId);
+        }
+      }
+
+      let welcomeGranted = false;
+      if (authChannel && authChannel.id && !hasClaimedAction(effectiveHandle, "WELCOME_LOGIN", "ACCOUNT", chId)) {
+        getVerifySheet().appendRow([
+          new Date().toISOString(),
+          "@" + normalizeHandle(effectiveHandle),
+          chId,
+          "WELCOME_LOGIN",
+          "ACCOUNT",
+          "Primera Sesión YouTube",
+          WELCOME_BONUS_POINTS
+        ]);
+        creditWallet(effectiveHandle, chId, WELCOME_BONUS_POINTS, true);
+        welcomeGranted = true;
+        foundRow = findWalletRow(effectiveHandle, chId);
+      }
+
       const hasWallet = Boolean(foundRow);
       const balance = foundRow ? Number(foundRow.row[2] || 0) : 0;
       const totalSpent = foundRow ? Number(foundRow.row[4] || 0) : 0;
@@ -1589,6 +1635,8 @@ function doPost(e) {
       const hasVip200 = hasVip200Flag(effectiveHandle, chId);
       const hasPaidPackage = hasPaidPackageServer(effectiveHandle) || hasVip200;
       const subVerified = isFounderSubRecorded(effectiveHandle, chId);
+      const welcomeBonusClaimed = hasClaimedAction(effectiveHandle, "WELCOME_LOGIN", "ACCOUNT", chId);
+      const shareLinkBonusClaimed = hasClaimedAction(effectiveHandle, "SHARE_REF_LINK", "FIRST_SHARE", chId);
       const claimedKeys = getClaimedKeysForUser(effectiveHandle, chId);
       const partnerRecord = getPartnerRowObj(effectiveHandle);
       const partnerReferrals = partnerRecord ? getPartnerReferralsServer(effectiveHandle) : [];
@@ -1602,6 +1650,9 @@ function doPost(e) {
         lockedPoints: lockedPoints,
         referredBy: referredBy,
         bonusUnlocked: bonusUnlocked,
+        welcomeGranted: welcomeGranted,
+        welcomeBonusClaimed: welcomeBonusClaimed,
+        shareLinkBonusClaimed: shareLinkBonusClaimed,
         hasVip200: hasVip200,
         hasPaidPackage: hasPaidPackage,
         founderSubVerified: subVerified,
@@ -1610,6 +1661,57 @@ function doPost(e) {
         partnerReferrals: partnerReferrals,
         partnerPayouts: partnerPayouts,
         affiliateStats: getAffiliateStatsServer()
+      });
+    }
+
+    if (action === "claim_share_bonus") {
+      const accessToken = String(payload.accessToken || "").trim();
+      const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
+      const effectiveHandle = (authChannel && authChannel.customUrl) || String(payload.handle || "").trim();
+      const chId = (authChannel && authChannel.id) || "";
+      if (!effectiveHandle && !chId) {
+        return jsonResponse({ ok: false, error: "Conecta tu YouTube primero para acreditar tus +5 puntos." });
+      }
+      if (hasClaimedAction(effectiveHandle, "SHARE_REF_LINK", "FIRST_SHARE", chId)) {
+        const wRowAlready = findWalletRow(effectiveHandle, chId);
+        return jsonResponse({
+          ok: true,
+          alreadyClaimed: true,
+          pointsAdded: 0,
+          balance: wRowAlready ? Number(wRowAlready.row[2] || 0) : 0,
+          ownEarnedPoints: wRowAlready ? Number(wRowAlready.row[7] || 0) : 0,
+          lockedPoints: wRowAlready ? Number(wRowAlready.row[8] || 0) : 0,
+          bonusUnlocked: wRowAlready ? String(wRowAlready.row[10] || "").toLowerCase() === "si" : false
+        });
+      }
+      if (!findWalletRow(effectiveHandle, chId)) {
+        const cleanHNew = "@" + normalizeHandle(effectiveHandle);
+        const nowNew = new Date().toISOString();
+        getWalletSheet().appendRow([cleanHNew, chId, 0, 0, 0, nowNew, "no", 0, 0, "", "no", "no"]);
+      }
+      const wBefore = findWalletRow(effectiveHandle, chId);
+      const wasUnlockedBefore = wBefore ? String(wBefore.row[10] || "").toLowerCase() === "si" : false;
+      getVerifySheet().appendRow([
+        new Date().toISOString(),
+        "@" + normalizeHandle(effectiveHandle),
+        chId,
+        "SHARE_REF_LINK",
+        "FIRST_SHARE",
+        "Compartir Enlace Referido",
+        SHARE_LINK_BONUS_POINTS
+      ]);
+      const newBalance = creditWallet(effectiveHandle, chId, SHARE_LINK_BONUS_POINTS, true);
+      const wAfter = findWalletRow(effectiveHandle, chId);
+      const isUnlockedAfter = wAfter ? String(wAfter.row[10] || "").toLowerCase() === "si" : false;
+      return jsonResponse({
+        ok: true,
+        alreadyClaimed: false,
+        pointsAdded: SHARE_LINK_BONUS_POINTS,
+        balance: newBalance,
+        ownEarnedPoints: wAfter ? Number(wAfter.row[7] || 0) : SHARE_LINK_BONUS_POINTS,
+        lockedPoints: wAfter ? Number(wAfter.row[8] || 0) : 0,
+        bonusUnlocked: isUnlockedAfter,
+        bonusReleasedNow: !wasUnlockedBefore && isUnlockedAfter
       });
     }
 
@@ -1812,6 +1914,7 @@ function doPost(e) {
             sheet.getRange(i + 1, 8).setValue(String(c.pitch || "").trim().slice(0, 280));
             sheet.getRange(i + 1, 14).setValue(999999);
             sheet.getRange(i + 1, 17).setValue(nowIso);
+            invalidatePublicCache();
             return jsonResponse({ ok: true, id: String(rows[i][0]), approved: true, updated: true });
           }
         }
@@ -1832,11 +1935,17 @@ function doPost(e) {
           100,
           999999,
           0,
-          String(c.boostGoal || "Canal Fundador"),
+          String(c.boostGoal || "Prioridad Administrador #1"),
           nowIso,
           0,
-          "fundador"
+          "fundador",
+          0,
+          0,
+          0,
+          "no",
+          cardPlatform
         ]);
+        invalidatePublicCache();
         return jsonResponse({ ok: true, id: founderId, approved: true });
       }
 
@@ -1930,6 +2039,7 @@ function doPost(e) {
         }
       }
 
+      invalidatePublicCache();
       return jsonResponse({ ok: true, id: newId, approved: AUTO_APPROVE, balance: updatedBalance, isVip200: isVipCard });
     }
 
@@ -1949,6 +2059,7 @@ function doPost(e) {
             return jsonResponse({ ok: false, error: "Solo el dueño de la ficha puede eliminarla." });
           }
           sheet.deleteRow(i + 1);
+          invalidatePublicCache();
           return jsonResponse({ ok: true, deletedId: targetId });
         }
       }
