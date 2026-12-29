@@ -28,8 +28,8 @@ const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
 const DAILY_USER_LIMIT = 1000; // Límite diario para mantener ligera y sin sobrecarga la plataforma
 const REFERRAL_BONUS_POINTS = 50; // Bono doble (50 pts = 5 suscriptores para invitado e invitador)
 const OWN_UNLOCK_TARGET = 20; // Puntos propios requeridos para desbloquear bono y publicar ficha
-const WELCOME_BONUS_POINTS = 15; // Regalo de bienvenida al iniciar sesión por primera vez
-const SHARE_LINK_BONUS_POINTS = 5; // Recompensa única la primera vez que comparte su enlace de referido
+const WELCOME_BONUS_POINTS = 15; // Regalo de bienvenida único al iniciar sesión por primera vez
+const FIRST_INVITE_BONUS_POINTS = 5; // +5 pts únicos la primera vez que un invitado se registra con tu enlace
 const PUBLIC_CACHE_KEY = "IMPULSA_PUBLIC_FEED_V1";
 const PUBLIC_CACHE_TTL_SEC = 25;
 const ACTIVE_PRESENCE_CACHE_KEY = "IMPULSA_ACTIVE_PRESENCE_V1";
@@ -357,7 +357,7 @@ function runMonthlyCleanupServer(forceRun) {
   });
   const deletedVerifies = purgeRowsOlderThanMonthStart(getVerifySheet(), 0, function (r) {
     const t = String(r[3] || "");
-    return t === "FOUNDER_SUB" || t === "WELCOME_LOGIN" || t === "SHARE_REF_LINK";
+    return t === "FOUNDER_SUB" || t === "WELCOME_LOGIN" || t === "FIRST_REF_REG" || t === "SHARE_REF_LINK";
   });
   const deletedRefs = purgeRowsOlderThanMonthStart(getReferralsSheet(), 7, null);
   const deletedFinishedCards = purgeRowsOlderThanMonthStart(getSheet(), 1, function (r) {
@@ -1166,8 +1166,8 @@ function getClaimedKeysForUser(handle, channelId) {
       addKey("FOUNDER_SUB");
     } else if (tipo === "WELCOME_LOGIN") {
       addKey("WELCOME_LOGIN");
-    } else if (tipo === "SHARE_REF_LINK") {
-      addKey("SHARE_REF_LINK");
+    } else if (tipo === "FIRST_REF_REG" || tipo === "SHARE_REF_LINK") {
+      addKey("FIRST_REF_REG");
     }
   }
   return list;
@@ -1625,6 +1625,27 @@ function doPost(e) {
         foundRow = findWalletRow(effectiveHandle, chId);
       }
 
+      // Si entró con enlace de referido y conectó su YouTube real, premia al invitador con +5 pts (una sola vez por usuario invitador)
+      const activeRefBy = foundRow ? String(foundRow.row[9] || "").trim() : "";
+      if (
+        authChannel &&
+        authChannel.id &&
+        activeRefBy &&
+        normalizeHandle(activeRefBy) !== normalizeHandle(effectiveHandle) &&
+        !hasClaimedAction(activeRefBy, "FIRST_REF_REG", "FIRST_INVITEE", "")
+      ) {
+        getVerifySheet().appendRow([
+          new Date().toISOString(),
+          "@" + normalizeHandle(activeRefBy),
+          "",
+          "FIRST_REF_REG",
+          "FIRST_INVITEE",
+          "Primer Invitado Registrado (" + "@" + normalizeHandle(effectiveHandle) + ")",
+          FIRST_INVITE_BONUS_POINTS
+        ]);
+        creditWallet(activeRefBy, "", FIRST_INVITE_BONUS_POINTS, true);
+      }
+
       const hasWallet = Boolean(foundRow);
       const balance = foundRow ? Number(foundRow.row[2] || 0) : 0;
       const totalSpent = foundRow ? Number(foundRow.row[4] || 0) : 0;
@@ -1636,7 +1657,7 @@ function doPost(e) {
       const hasPaidPackage = hasPaidPackageServer(effectiveHandle) || hasVip200;
       const subVerified = isFounderSubRecorded(effectiveHandle, chId);
       const welcomeBonusClaimed = hasClaimedAction(effectiveHandle, "WELCOME_LOGIN", "ACCOUNT", chId);
-      const shareLinkBonusClaimed = hasClaimedAction(effectiveHandle, "SHARE_REF_LINK", "FIRST_SHARE", chId);
+      const firstInviteBonusClaimed = hasClaimedAction(effectiveHandle, "FIRST_REF_REG", "FIRST_INVITEE", chId);
       const claimedKeys = getClaimedKeysForUser(effectiveHandle, chId);
       const partnerRecord = getPartnerRowObj(effectiveHandle);
       const partnerReferrals = partnerRecord ? getPartnerReferralsServer(effectiveHandle) : [];
@@ -1652,7 +1673,7 @@ function doPost(e) {
         bonusUnlocked: bonusUnlocked,
         welcomeGranted: welcomeGranted,
         welcomeBonusClaimed: welcomeBonusClaimed,
-        shareLinkBonusClaimed: shareLinkBonusClaimed,
+        firstInviteBonusClaimed: firstInviteBonusClaimed,
         hasVip200: hasVip200,
         hasPaidPackage: hasPaidPackage,
         founderSubVerified: subVerified,
@@ -1661,57 +1682,6 @@ function doPost(e) {
         partnerReferrals: partnerReferrals,
         partnerPayouts: partnerPayouts,
         affiliateStats: getAffiliateStatsServer()
-      });
-    }
-
-    if (action === "claim_share_bonus") {
-      const accessToken = String(payload.accessToken || "").trim();
-      const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
-      const effectiveHandle = (authChannel && authChannel.customUrl) || String(payload.handle || "").trim();
-      const chId = (authChannel && authChannel.id) || "";
-      if (!effectiveHandle && !chId) {
-        return jsonResponse({ ok: false, error: "Conecta tu YouTube primero para acreditar tus +5 puntos." });
-      }
-      if (hasClaimedAction(effectiveHandle, "SHARE_REF_LINK", "FIRST_SHARE", chId)) {
-        const wRowAlready = findWalletRow(effectiveHandle, chId);
-        return jsonResponse({
-          ok: true,
-          alreadyClaimed: true,
-          pointsAdded: 0,
-          balance: wRowAlready ? Number(wRowAlready.row[2] || 0) : 0,
-          ownEarnedPoints: wRowAlready ? Number(wRowAlready.row[7] || 0) : 0,
-          lockedPoints: wRowAlready ? Number(wRowAlready.row[8] || 0) : 0,
-          bonusUnlocked: wRowAlready ? String(wRowAlready.row[10] || "").toLowerCase() === "si" : false
-        });
-      }
-      if (!findWalletRow(effectiveHandle, chId)) {
-        const cleanHNew = "@" + normalizeHandle(effectiveHandle);
-        const nowNew = new Date().toISOString();
-        getWalletSheet().appendRow([cleanHNew, chId, 0, 0, 0, nowNew, "no", 0, 0, "", "no", "no"]);
-      }
-      const wBefore = findWalletRow(effectiveHandle, chId);
-      const wasUnlockedBefore = wBefore ? String(wBefore.row[10] || "").toLowerCase() === "si" : false;
-      getVerifySheet().appendRow([
-        new Date().toISOString(),
-        "@" + normalizeHandle(effectiveHandle),
-        chId,
-        "SHARE_REF_LINK",
-        "FIRST_SHARE",
-        "Compartir Enlace Referido",
-        SHARE_LINK_BONUS_POINTS
-      ]);
-      const newBalance = creditWallet(effectiveHandle, chId, SHARE_LINK_BONUS_POINTS, true);
-      const wAfter = findWalletRow(effectiveHandle, chId);
-      const isUnlockedAfter = wAfter ? String(wAfter.row[10] || "").toLowerCase() === "si" : false;
-      return jsonResponse({
-        ok: true,
-        alreadyClaimed: false,
-        pointsAdded: SHARE_LINK_BONUS_POINTS,
-        balance: newBalance,
-        ownEarnedPoints: wAfter ? Number(wAfter.row[7] || 0) : SHARE_LINK_BONUS_POINTS,
-        lockedPoints: wAfter ? Number(wAfter.row[8] || 0) : 0,
-        bonusUnlocked: isUnlockedAfter,
-        bonusReleasedNow: !wasUnlockedBefore && isUnlockedAfter
       });
     }
 

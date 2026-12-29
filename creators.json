@@ -26,12 +26,12 @@
     "minWithdrawUsdt": 20,
     "payoutCycleDays": 7,
     "inactivityDays": 30,
-    "lockedBonusPoints": 20,
+    "lockedBonusPoints": 50,
     "unlockRequirementOwnPoints": 20
   },
   "pointEconomy": {
     "welcomeBonus": 15,
-    "shareLinkBonus": 5,
+    "firstInviteRegBonus": 5,
     "viewCost": 2,
     "likeCost": 3,
     "commentCost": 5,
