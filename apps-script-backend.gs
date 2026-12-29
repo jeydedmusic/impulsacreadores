@@ -26,11 +26,11 @@ const BSC_RPC_URLS = [
 const HIGH_TRAFFIC_THRESHOLD = 10; // Activa límite de 30 min solo cuando hay >10 fichas regulares
 const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
 const DAILY_USER_LIMIT = 10000; // Máximo estándar diario de Google Cloud Console (10,000 unidades/día)
-const REFERRAL_BONUS_FIRST_POINTS = 50; // Bono de 50 pts válido SOLO la primera vez que un referido nuevo sube su ficha
-const REFERRAL_BONUS_REPEAT_POINTS = 20; // Tras el primer bono de 50 pts, ambos ganan 20 pts cada uno al subir ficha
+const REFERRAL_BONUS_FIRST_POINTS = 50; // Bono de 50 pts válido SOLO la primera vez que un referido nuevo sube su primera ficha
+const REFERRAL_BONUS_REPEAT_POINTS = 20; // Luego, ambos ganan 20 pts cuando el referido nuevo publique su primera ficha
 const OWN_UNLOCK_TARGET = 20; // Puntos propios requeridos para publicar ficha
 const WELCOME_BONUS_POINTS = 20; // Regalo de bienvenida único (+20 pts) al iniciar sesión por primera vez
-const NEW_INVITE_BONUS_POINTS = 5; // +5 pts inmediatos por cada usuario NUEVO que se registre con tu enlace
+const NEW_INVITE_BONUS_POINTS = 0; // Sin puntos solo por registro: el bono se acredita al publicar su primera ficha
 const PUBLIC_CACHE_KEY = "IMPULSA_PUBLIC_FEED_V1";
 const PUBLIC_CACHE_TTL_SEC = 25;
 const ACTIVE_PRESENCE_CACHE_KEY = "IMPULSA_ACTIVE_PRESENCE_V1";
@@ -410,6 +410,63 @@ function instalarLimpiezaMensual() {
 
 function ejecutarLimpiezaMensualTrigger() {
   runMonthlyCleanupServer(false);
+}
+
+function clearSheetDataRowsServer(sheetObj) {
+  if (!sheetObj) return 0;
+  const lastRow = sheetObj.getLastRow();
+  if (lastRow <= 1) return 0;
+  const count = lastRow - 1;
+  sheetObj.deleteRows(2, count);
+  return count;
+}
+
+function resetAllUsersDataServer() {
+  const deleted = {
+    wallets: clearSheetDataRowsServer(getWalletSheet()),
+    verifications: clearSheetDataRowsServer(getVerifySheet()),
+    referrals: clearSheetDataRowsServer(getReferralsSheet()),
+    payments: clearSheetDataRowsServer(getPaymentsSheet()),
+    cards: clearSheetDataRowsServer(getSheet())
+  };
+
+  // Reinicia métricas de referidos/compras en Socios_Marketing manteniendo los socios activos y el cupo
+  try {
+    const aSheet = getAffiliatesSheet();
+    const aRows = aSheet.getDataRange().getValues();
+    for (let i = 1; i < aRows.length; i++) {
+      aSheet.getRange(i + 1, 6, 1, 4).setValues([[0, 0, 0, 0]]);
+      aSheet.getRange(i + 1, 13, 1, 3).setValues([[0, 0, 0]]);
+    }
+  } catch (e) {
+    // Ignorar si no existe
+  }
+
+  // Limpia contadores diarios y cachés
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const allProps = props.getProperties();
+    for (const k in allProps) {
+      if (k.indexOf("DAILY_COUNT_") === 0 || k.indexOf("DAILY_USERS_") === 0) {
+        props.deleteProperty(k);
+      }
+    }
+  } catch (e) {
+    // Ignorar
+  }
+
+  invalidatePublicCache();
+  try {
+    CacheService.getScriptCache().remove(ACTIVE_PRESENCE_CACHE_KEY);
+  } catch (e) {
+    // Ignorar
+  }
+  return deleted;
+}
+
+// Ejecutable directamente desde el editor de Apps Script -> Ejecutar -> resetearTodaLaDataUsuarios
+function resetearTodaLaDataUsuarios() {
+  return resetAllUsersDataServer();
 }
 
 function getPayoutsSheet() {
@@ -1669,28 +1726,10 @@ function doPost(e) {
         }
       }
 
-      // Primero acredita +5 pts al invitador por este USUARIO NUEVO antes de acreditar bienvenida, y luego +15 al nuevo usuario
+      // En la nueva modalidad: +20 pts de bienvenida al iniciar por primera vez; el bono de referido (+50 1ra vez, luego +20) se entrega al publicar la primera ficha
       const activeRefBy = resolvedRefBy || (foundRow ? String(foundRow.row[9] || "").trim() : "");
       const cleanNewUser = "@" + normalizeHandle(effectiveHandle);
-      let newInviteGrantedToInviter = false;
-      if (
-        isNewAccount &&
-        activeRefBy &&
-        normalizeHandle(activeRefBy) !== normalizeHandle(effectiveHandle) &&
-        !hasClaimedAction(activeRefBy, "REF_NEW_REG", cleanNewUser, "")
-      ) {
-        getVerifySheet().appendRow([
-          new Date().toISOString(),
-          "@" + normalizeHandle(activeRefBy),
-          "",
-          "REF_NEW_REG",
-          cleanNewUser,
-          "Nuevo Usuario Registrado (" + cleanNewUser + ")",
-          NEW_INVITE_BONUS_POINTS
-        ]);
-        creditWallet(activeRefBy, "", NEW_INVITE_BONUS_POINTS, true);
-        newInviteGrantedToInviter = true;
-      }
+      const newInviteGrantedToInviter = false;
 
       let welcomeGranted = false;
       if (isNewAccount) {
@@ -2659,6 +2698,14 @@ function doPost(e) {
       }
       const cleanRes = runMonthlyCleanupServer(true);
       return jsonResponse({ ok: true, cleanup: cleanRes });
+    }
+
+    if (action === "admin_reset_all_users") {
+      if (!isAdminToken(String(payload.accessToken || ""))) {
+        return jsonResponse({ ok: false, error: "Acceso denegado." });
+      }
+      const deleted = resetAllUsersDataServer();
+      return jsonResponse({ ok: true, deleted: deleted });
     }
 
     if (action === "admin_mark_affiliate_paid") {

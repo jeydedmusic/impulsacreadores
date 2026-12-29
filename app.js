@@ -25,7 +25,8 @@ const LOCKED_REFERRAL_BONUS_FIRST = 50;
 const LOCKED_REFERRAL_BONUS_REPEAT = 20;
 const LOCKED_REFERRAL_BONUS = LOCKED_REFERRAL_BONUS_FIRST;
 const WELCOME_LOGIN_BONUS = 20;
-const NEW_INVITE_REG_BONUS = 5;
+const NEW_INVITE_REG_BONUS = 0;
+const LOCAL_RESET_EPOCH_KEY = "impulsacreadores_reset_epoch_20261229_v3";
 const ADMIN_EMAIL = "jeydedmusic@gmail.com";
 const DEFAULT_BEP20_WALLET = "0xbec39de5065622d420b8f301dd3d9aa94035b46b";
 
@@ -257,6 +258,7 @@ const els = {
   adminDailyLimitLabel: document.getElementById("adminDailyLimitLabel"),
   adminCleanupLabel: document.getElementById("adminCleanupLabel"),
   btnAdminMonthlyCleanup: document.getElementById("btnAdminMonthlyCleanup"),
+  btnAdminResetAllUsers: document.getElementById("btnAdminResetAllUsers"),
   adminUsersBody: document.getElementById("adminUsersBody"),
   adminMarkPaidModal: document.getElementById("adminMarkPaidModal"),
   adminPaidPartnerSummary: document.getElementById("adminPaidPartnerSummary"),
@@ -656,23 +658,8 @@ function getExpectedReferralTierLocal(inviterHandle) {
   return LOCKED_REFERRAL_BONUS_FIRST;
 }
 
-function grantFirstInviteBonusLocal(inviterHandle, invitedHandle = "") {
-  const invClean = normalizeHandle(inviterHandle);
-  const invitedClean = normalizeHandle(invitedHandle || "invitado");
-  if (!invClean || invClean === invitedClean) return false;
-  const map = loadWalletsByHandleMap();
-  const invWallet = sanitizeWallet(map[invClean] || createEmptyWallet());
-  const regKey = `REF_NEW_REG:@${invitedClean}`;
-  if (invWallet.supportedIdsToday.includes(regKey)) {
-    return false;
-  }
-  invWallet.firstInviteBonusClaimed = true;
-  invWallet.supportedIdsToday.push(regKey);
-  invWallet.points += NEW_INVITE_REG_BONUS;
-  invWallet.ownEarnedPoints += NEW_INVITE_REG_BONUS;
-  map[invClean] = invWallet;
-  saveWalletsByHandleMap(map);
-  return true;
+function grantFirstInviteBonusLocal() {
+  return false;
 }
 
 function syncLocalReferralPoints(invitedHandle, ownPoints) {
@@ -1204,7 +1191,28 @@ function updateRoleTabsUi() {
   if (state.activeView === "admin" && !isAdmin) switchView("user");
 }
 
+function applyOneTimeLocalResetIfNeeded() {
+  try {
+    if (localStorage.getItem(LOCAL_RESET_EPOCH_KEY) === "done") return;
+    [
+      STORAGE_KEY,
+      WALLET_KEY,
+      WALLETS_BY_HANDLE_KEY,
+      FOUNDER_SUB_KEY,
+      SUPPORT_COUNTS_KEY,
+      API_CACHE_KEY,
+      PAYMENTS_LOCAL_KEY,
+      REFERRALS_LOCAL_KEY,
+      PENDING_REFERRAL_KEY,
+    ].forEach((k) => localStorage.removeItem(k));
+    localStorage.setItem(LOCAL_RESET_EPOCH_KEY, "done");
+  } catch {
+    // Ignorar
+  }
+}
+
 async function init() {
+  applyOneTimeLocalResetIfNeeded();
   const savedProfile = loadSavedYtProfile();
   if (savedProfile && savedProfile.handle) {
     state.ytUser = savedProfile;
@@ -1366,8 +1374,8 @@ function renderMyChannelPanel() {
   if (els.unlockProgressText) {
     els.unlockProgressText.textContent = unlocked
       ? wallet.referralBonusUnlocked
-        ? "✓ Bono de ficha liberado. Invita usuarios nuevos: +5 pts al registro y +20 pts ambos al subir ficha."
-        : "✓ Tienes tus 20 pts listos: publica tu ficha para liberar tu bono (+50 pts 1ra vez, luego +20 pts ambos)."
+        ? "✓ Bono liberado. Invita usuarios nuevos: ganan +20 pts ambos cuando el referido publique su ficha."
+        : "✓ Tienes tus 20 pts de bienvenida: publica tu primera ficha para liberar +50 pts ambos (1ra vez) o +20 pts ambos."
       : `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} puntos propios para publicar tu ficha.`;
   }
 
@@ -1455,7 +1463,7 @@ function renderMyChannelPanel() {
     els.myChannelTitle.textContent = state.ytUser?.title ? `${state.ytUser.title} (${activeHandle})` : activeHandle;
     els.myChannelMeta.textContent = unlocked
       ? "Ya puedes subir y publicar tu ficha gratis."
-      : "Invita usuarios nuevos (+5 pts cada vez que uno nuevo se registre con tu link) hasta llegar a 20 pts propios y publicar tu ficha.";
+      : "Conecta tu YouTube por primera vez (+20 pts) o apoya en la vitrina para llegar a 20 pts y publicar tu ficha.";
     els.myChannelTurns.textContent = "0";
     els.myChannelSupports.textContent = "0";
     els.myChannelRefs.textContent = "0";
@@ -1701,9 +1709,6 @@ async function connectYouTubeAccount(opts = {}) {
       wWelcome.supportedIdsToday.push("WELCOME_LOGIN");
       saveWallet(wWelcome, handle);
       grantedWelcomeLocal = true;
-      if (effectiveRef && normalizeHandle(effectiveRef) !== normalizeHandle(handle)) {
-        grantFirstInviteBonusLocal(effectiveRef, handle);
-      }
     }
 
     updateYouTubeAuthUi();
@@ -1834,11 +1839,11 @@ function renderWalletAndStats() {
   const firstInviteDone = Boolean(wallet.firstInviteBonusClaimed || wallet.supportedIdsToday.some((k) => String(k).startsWith("REF_NEW_REG:") || k === "FIRST_REF_REG"));
   if (els.heroUnlockProgressNote) {
     if (!hasConnected) {
-      els.heroUnlockProgressNote.textContent = `Usuario nuevo: +${WELCOME_LOGIN_BONUS} pts de bienvenida (+${NEW_INVITE_REG_BONUS} pts al invitador al registrarse).`;
+      els.heroUnlockProgressNote.textContent = `Usuario nuevo: +${WELCOME_LOGIN_BONUS} pts de bienvenida al iniciar por 1ra vez.`;
     } else if (unlocked) {
       els.heroUnlockProgressNote.textContent = wallet.first50ReferralClaimed
-        ? "✓ +5 pts por cada nuevo registrado y +20 pts ambos cuando suba su ficha."
-        : "✓ Listo para subir ficha: +50 pts ambos al subir el 1er referido ficha (luego +20 pts).";
+        ? "✓ Referido nuevo que publique su ficha: +20 pts para ambos."
+        : "✓ 1ra ficha de referido: +50 pts ambos (luego +20 pts ambos al publicar).";
     } else {
       els.heroUnlockProgressNote.textContent = `${ownPts} / ${OWN_POINTS_UNLOCK_TARGET} pts propios para publicar tu ficha.`;
     }
@@ -1847,7 +1852,7 @@ function renderWalletAndStats() {
     els.btnHeroShareTask.textContent = !hasConnected
       ? `Conectar (+${WELCOME_LOGIN_BONUS} pts)`
       : !unlocked
-        ? `Invitar nuevo (+${NEW_INVITE_REG_BONUS} pts)`
+        ? "Ver Vitrina ↓"
         : "+ Subir Ficha Gratis";
   }
 
@@ -3462,7 +3467,7 @@ function buildPartnerScripts(refLink) {
         "¿Subes videos a YouTube y te quedas en 10 o 20 vistas aunque le pongas esfuerzo?",
         "No necesitas gastar en anuncios: entra a ImpulsaCreadores, una red donde creadores reales nos apoyamos con vistas de retención, likes, comentarios reales y suscriptores.",
         "Al conectar tu YouTube por primera vez te regalan 20 puntos de bienvenida para subir tu primera ficha gratis de inmediato.",
-        `Además, solo para usuarios nuevos: ganas +5 pts si un usuario nuevo se registra con tu enlace, +50 pts ambos la 1ra vez que tu referido suba una ficha, y luego +20 pts ambos por cada referido que complete subir su ficha: ${refLink}`,
+        `Además, solo para usuarios nuevos: cuando tu primer referido publique su primera ficha ganan +50 pts ambos, y luego +20 pts ambos cuando cada nuevo referido publique su ficha: ${refLink}`,
       ].join("\n"),
     },
     {
@@ -3470,14 +3475,14 @@ function buildPartnerScripts(refLink) {
       text: [
         "Lo más difícil al empezar en YouTube no es grabar: es conseguir las primeras interacciones reales para que el algoritmo te empiece a recomendar.",
         "En ImpulsaCreadores puedes usar la comunidad 100% gratis (20 pts de bienvenida para publicar ya), y si quieres avanzar sin fila hay paquetes USDT (BEP-20) con vistas también para TikTok.",
-        `Empieza aquí (+5 pts por nuevo registro, +50 pts ambos al subir la 1ra ficha, luego +20 pts ambos): ${refLink}`,
+        `Empieza aquí (+50 pts ambos al publicar la 1ra ficha, luego +20 pts ambos por cada referido que publique su ficha): ${refLink}`,
       ].join("\n"),
     },
     {
       title: "Guion 3 · Mensaje directo corto para otros YouTubers (WhatsApp / Telegram / Comentarios)",
       text: [
         "Hola colega creador, estoy probando ImpulsaCreadores para crecer gratis en YouTube y TikTok sin bots.",
-        `Solo para usuarios nuevos: te regalan 20 pts al iniciar para subir tu ficha ya, +5 pts si invitas a alguien nuevo y al subir ficha el referido ganan +50 pts ambos la 1ra vez (luego +20 pts ambos): ${refLink}`,
+        `Solo para usuarios nuevos: te regalan 20 pts al iniciar por primera vez para publicar tu ficha ya, y al publicar su ficha ganamos +50 pts ambos la 1ra vez (luego +20 pts ambos): ${refLink}`,
       ].join("\n"),
     },
   ];
@@ -4460,6 +4465,45 @@ async function handleAdminDeleteUser(user) {
   showToast(`✓ Usuario ${user.handle} eliminado permanentemente.`);
 }
 
+async function handleAdminResetAllUsers() {
+  if (!isAdminUser()) return;
+  if (!window.confirm("⚠️ ¿BORRAR TODA LA DATA DE USUARIOS REGISTRADOS? Se eliminarán billeteras, puntos, verificaciones, referidos, pagos y fichas anteriores para empezar de cero con la nueva modalidad. Tus cupos/socios activos se conservan.")) {
+    return;
+  }
+  if (state.creatorsApiUrl && state.apiAvailable && (await ensureAdminServerToken())) {
+    const res = await syncApiAction({
+      action: "admin_reset_all_users",
+      accessToken: state.oauthToken,
+    });
+    if (res && !res.ok) {
+      showToast(res.error || "No se pudo borrar la data en Google Sheets.");
+      return;
+    }
+  }
+
+  [
+    STORAGE_KEY,
+    WALLET_KEY,
+    WALLETS_BY_HANDLE_KEY,
+    FOUNDER_SUB_KEY,
+    SUPPORT_COUNTS_KEY,
+    API_CACHE_KEY,
+    PAYMENTS_LOCAL_KEY,
+    REFERRALS_LOCAL_KEY,
+    PENDING_REFERRAL_KEY,
+  ].forEach((k) => localStorage.removeItem(k));
+  state.creators = [];
+  state.adminUsers = [];
+  state.adminPayments = [];
+  renderWalletAndStats();
+  renderCategories();
+  renderCreators();
+  renderMyChannelPanel();
+  renderPartnerSection();
+  renderAdminSection();
+  showToast("✓ Toda la data de usuarios fue borrada. Sistema listo desde cero.");
+}
+
 async function handleAdminMonthlyCleanup() {
   if (!isAdminUser()) return;
   if (!window.confirm("¿Ejecutar limpieza mensual del mes pasado? Se limpiarán logs antiguos de pagos, retiros ya pagados y fichas finalizadas, conservando todos los usuarios y socios activos.")) {
@@ -4689,8 +4733,8 @@ function notifyInviteLinkCopied(link) {
   const used50 = Boolean(wallet.first50ReferralClaimed);
   showToast(
     used50
-      ? `✓ Enlace copiado. Ganas +${NEW_INVITE_REG_BONUS} pts si un usuario nuevo se registra y +20 pts ambos cuando suba su ficha.`
-      : `✓ Enlace copiado. Ganas +${NEW_INVITE_REG_BONUS} pts si un usuario nuevo se registra, +50 pts ambos la 1ra vez que suba ficha y luego +20 pts ambos.`
+      ? "✓ Enlace copiado. Cuando tu referido nuevo publique su ficha ganan +20 pts ambos."
+      : "✓ Enlace copiado. La 1ra vez que tu referido publique su primera ficha ganan +50 pts ambos (luego +20 pts ambos)."
   );
   if (els.generatedLinkPreview && link) {
     els.generatedLinkPreview.textContent = link;
@@ -5221,7 +5265,7 @@ function bindEvents() {
     els.generatedLinkPreview.classList.remove("hidden");
     try {
       await navigator.clipboard.writeText(link);
-      els.copyFeedback.textContent = "✓ Enlace copiado: +5 pts por usuario nuevo registrado, +50 pts ambos al subir la 1ra ficha (luego +20 pts ambos).";
+      els.copyFeedback.textContent = "✓ Enlace copiado: +50 pts ambos al publicar la 1ra ficha de referido (luego +20 pts ambos al publicar).";
       notifyInviteLinkCopied(link);
     } catch {
       els.copyFeedback.textContent = "Copia tu enlace de arriba.";
@@ -5287,6 +5331,7 @@ function bindEvents() {
   if (els.btnAdminSaveCap) els.btnAdminSaveCap.addEventListener("click", handleAdminSaveCap);
   if (els.btnAdminRefresh) els.btnAdminRefresh.addEventListener("click", () => refreshAdminFromServer({ interactive: true }));
   if (els.btnAdminMonthlyCleanup) els.btnAdminMonthlyCleanup.addEventListener("click", handleAdminMonthlyCleanup);
+  if (els.btnAdminResetAllUsers) els.btnAdminResetAllUsers.addEventListener("click", handleAdminResetAllUsers);
   if (els.btnAdminAuthSync) els.btnAdminAuthSync.addEventListener("click", () => refreshAdminFromServer({ interactive: true }));
   if (els.btnAdminPaySelected) els.btnAdminPaySelected.addEventListener("click", openSelectedAdminPayoutModal);
   if (els.adminAddPartnerForm) els.adminAddPartnerForm.addEventListener("submit", handleAdminAddPartner);

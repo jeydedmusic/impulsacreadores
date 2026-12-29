@@ -32,7 +32,7 @@
   },
   "pointEconomy": {
     "welcomeBonus": 20,
-    "newInviteRegBonus": 5,
+    "newInviteRegBonus": 0,
     "firstReferralBonus": 50,
     "repeatReferralBonus": 20,
     "viewCost": 2,
