@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Política de Privacidad y Seguridad — ImpulsaCreadores</title>
   <meta name="description" content="Política de privacidad, seguridad de datos, uso limitado de Google API Services y derechos de los usuarios en ImpulsaCreadores." />
+  <link rel="canonical" href="https://impulsacreadores.netlify.app/privacidad.html" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -45,8 +46,8 @@
             colaboración orgánica entre creadores de contenido en YouTube.
           </p>
           <ul>
-            <li><strong>Aplicación:</strong> ImpulsaCreadores</li>
-            <li><strong>Correo de contacto y privacidad:</strong> <a href="mailto:jeydedmusic@gmail.com" class="footer-link">jeydedmusic@gmail.com</a></li>
+            <li><strong>Aplicación:</strong> ImpulsaCreadores (<a href="https://impulsacreadores.netlify.app/" class="footer-link">https://impulsacreadores.netlify.app/</a>)</li>
+            <li><strong>Correo de contacto y privacidad:</strong> <a href="mailto:soporteimpulsacreadores@gmail.com" class="footer-link">soporteimpulsacreadores@gmail.com</a></li>
           </ul>
         </section>
 
@@ -55,13 +56,14 @@
           <h3>2.1. Datos mediante Inicio de Sesión con Google / YouTube (OAuth 2.0)</h3>
           <p>
             Cuando el usuario hace clic voluntariamente en <strong>"Conectar YouTube"</strong>, solicitamos acceso únicamente
-            al permiso de <strong>solo lectura</strong> <code>https://www.googleapis.com/auth/youtube.readonly</code>.
+            a los permisos de <strong>solo lectura</strong> <code>https://www.googleapis.com/auth/youtube.readonly</code> y
+            <code>https://www.googleapis.com/auth/userinfo.email</code>.
             ImpulsaCreadores <strong>nunca</strong> solicita permisos para modificar, publicar, borrar videos, suscribirse por ti ni administrar tu cuenta.
-            A través de la API oficial de YouTube consultamos exclusivamente:
+            A través de la API oficial de Google/YouTube consultamos exclusivamente:
           </p>
           <ul>
-            <li><strong>Identidad básica del canal:</strong> ID del canal de YouTube, nombre público del canal, identificador (<code>@handle</code>) y URL de imagen de perfil pública.</li>
-            <li><strong>Verificación de acciones comunitarias:</strong> comprobación de si tu canal está suscrito al canal fundador requerido (<code>subscriptions.list</code>), comprobación de comentarios realizados en videos de la vitrina (<code>commentThreads.list</code>) y estado de valoración "Me gusta" en el video que deseas verificar (<code>videos.getRating</code>).</li>
+            <li><strong>Identidad básica del canal y correo de sesión:</strong> ID del canal de YouTube, nombre público del canal, identificador (<code>@handle</code>), URL de imagen de perfil pública y dirección de correo de Google asociada únicamente para evitar duplicados de bienvenida y validar permisos administrativos.</li>
+            <li><strong>Verificación de acciones comunitarias:</strong> comprobación de comentarios realizados en videos de la vitrina (<code>commentThreads.list</code>), estado de valoración "Me gusta" en el video que deseas verificar (<code>videos.getRating</code>) y verificación de suscripción solicitada (<code>subscriptions.list</code>).</li>
           </ul>
 
           <h3>2.2. Datos proporcionados voluntariamente en el formulario de la Vitrina</h3>
@@ -125,8 +127,8 @@
             <li><strong>Oposición y limitación:</strong> puedes navegar por el directorio público sin iniciar sesión con Google.</li>
           </ul>
           <p>
-            Para ejercer cualquiera de estos derechos o realizar consultas de privacidad y seguridad, escríbenos a:
-            <a href="mailto:jeydedmusic@gmail.com" class="footer-link">jeydedmusic@gmail.com</a>. Atenderemos tu solicitud en un plazo máximo de 72 horas hábiles.
+            Para ejercer cualquiera de estos derechos o realizar consultas de privacidad y seguridad, también puedes eliminar tu ficha directamente desde tu panel <strong>Tu Perfil</strong> o escribirnos a:
+            <a href="mailto:soporteimpulsacreadores@gmail.com" class="footer-link">soporteimpulsacreadores@gmail.com</a>. Atenderemos tu solicitud en un plazo máximo de 72 horas hábiles.
           </p>
         </section>
 
@@ -142,7 +144,8 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <p><strong>ImpulsaCreadores</strong> — Plataforma de Apoyo Orgánico para Creadores</p>
+      <p><strong>© 2027 ImpulsaCreadores</strong> · Todos los derechos reservados</p>
+      <p>Soporte: <a href="mailto:soporteimpulsacreadores@gmail.com" class="footer-link">soporteimpulsacreadores@gmail.com</a></p>
       <p class="footer-legal-links">
         <a href="index.html">Inicio</a> ·
         <a href="privacidad.html">Política de Privacidad y Seguridad</a> ·
