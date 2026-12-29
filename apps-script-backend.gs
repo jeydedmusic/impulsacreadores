@@ -1625,11 +1625,13 @@ function doPost(e) {
         foundRow = findWalletRow(effectiveHandle, chId);
       }
 
-      // Si entró con enlace de referido y conectó su YouTube real, premia al invitador con +5 pts (una sola vez por usuario invitador)
+      // Apenas un usuario nuevo se registre por primera vez con enlace de referido,
+      // se acreditan +5 pts propios al invitador (una sola vez por usuario invitador).
+      // Si con esos +5 pts el invitador alcanza 20 pts, creditWallet libera +50 pts para él y +50 pts para quien lo refirió.
       const activeRefBy = foundRow ? String(foundRow.row[9] || "").trim() : "";
+      let firstInviteGrantedToInviter = false;
       if (
-        authChannel &&
-        authChannel.id &&
+        welcomeGranted &&
         activeRefBy &&
         normalizeHandle(activeRefBy) !== normalizeHandle(effectiveHandle) &&
         !hasClaimedAction(activeRefBy, "FIRST_REF_REG", "FIRST_INVITEE", "")
@@ -1640,10 +1642,11 @@ function doPost(e) {
           "",
           "FIRST_REF_REG",
           "FIRST_INVITEE",
-          "Primer Invitado Registrado (" + "@" + normalizeHandle(effectiveHandle) + ")",
+          "Primer Invitado Nuevo (" + "@" + normalizeHandle(effectiveHandle) + ")",
           FIRST_INVITE_BONUS_POINTS
         ]);
         creditWallet(activeRefBy, "", FIRST_INVITE_BONUS_POINTS, true);
+        firstInviteGrantedToInviter = true;
       }
 
       const hasWallet = Boolean(foundRow);

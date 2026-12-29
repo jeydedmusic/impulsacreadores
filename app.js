@@ -598,7 +598,7 @@ function saveReferralsLocal(list) {
   }
 }
 
-function registerPendingReferralLocal(inviterHandle, invitedHandle = "") {
+function registerPendingReferralLocal(inviterHandle, invitedHandle = "", opts = {}) {
   const invClean = normalizeHandle(inviterHandle);
   if (!invClean) return;
   const userClean = normalizeHandle(invitedHandle || getActiveIdentityHandle() || "invitado");
@@ -631,13 +631,43 @@ function registerPendingReferralLocal(inviterHandle, invitedHandle = "") {
     saveAffiliatesLocal(affList);
   }
 
-  if (state.creatorsApiUrl && state.apiAvailable) {
+  if (!opts.skipRemote && state.creatorsApiUrl && state.apiAvailable) {
     syncApiAction({
       action: "register_referral",
       inviter: formatHandle(invClean),
       invited: formatHandle(userClean),
     });
   }
+}
+
+function grantFirstInviteBonusLocal(inviterHandle) {
+  const invClean = normalizeHandle(inviterHandle);
+  if (!invClean) return false;
+  const map = loadWalletsByHandleMap();
+  const invWallet = sanitizeWallet(map[invClean] || createEmptyWallet());
+  if (invWallet.firstInviteBonusClaimed || invWallet.supportedIdsToday.includes("FIRST_REF_REG")) {
+    return false;
+  }
+  invWallet.firstInviteBonusClaimed = true;
+  invWallet.supportedIdsToday.push("FIRST_REF_REG");
+  invWallet.points += FIRST_INVITE_REG_BONUS;
+  invWallet.ownEarnedPoints += FIRST_INVITE_REG_BONUS;
+
+  if (!invWallet.referralBonusUnlocked && invWallet.ownEarnedPoints >= OWN_POINTS_UNLOCK_TARGET && invWallet.referredBy) {
+    const bonusToRelease = invWallet.lockedPoints > 0 ? invWallet.lockedPoints : LOCKED_REFERRAL_BONUS;
+    invWallet.points += bonusToRelease;
+    invWallet.lockedPoints = 0;
+    invWallet.referralBonusUnlocked = true;
+    const upperClean = normalizeHandle(invWallet.referredBy);
+    if (upperClean && upperClean !== invClean) {
+      const upperW = sanitizeWallet(map[upperClean] || createEmptyWallet());
+      upperW.points += LOCKED_REFERRAL_BONUS;
+      map[upperClean] = upperW;
+    }
+  }
+  map[invClean] = invWallet;
+  saveWalletsByHandleMap(map);
+  return true;
 }
 
 function syncLocalReferralPoints(invitedHandle, ownPoints) {
@@ -1229,8 +1259,20 @@ async function init() {
   }, 30000);
 
   setInterval(() => {
-    if (document.visibilityState === "visible") pingActivePresence();
-  }, 60000);
+    if (document.visibilityState === "visible") {
+      pingActivePresence();
+      const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
+      const w = loadWallet();
+      if (
+        h &&
+        state.creatorsApiUrl &&
+        state.apiAvailable &&
+        Number(w.ownEarnedPoints || 0) < OWN_POINTS_UNLOCK_TARGET
+      ) {
+        syncWalletFromServer(h, state.oauthToken || "");
+      }
+    }
+  }, 25000);
 
   // Actualización en tiempo real del panel de Socios (compras y comisiones de referidos al instante)
   setInterval(() => {
@@ -1250,9 +1292,13 @@ async function init() {
     saveWallet(loadWallet());
     if (document.visibilityState === "visible") {
       pingActivePresence();
-      if (state.activeView === "partner" && isPartnerUser()) {
-        const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
-        if (h && state.creatorsApiUrl && state.apiAvailable) syncWalletFromServer(h, state.oauthToken || "");
+      const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
+      if (h && state.creatorsApiUrl && state.apiAvailable) {
+        if (state.activeView === "partner" && isPartnerUser()) {
+          syncWalletFromServer(h, state.oauthToken || "");
+        } else if (Number(loadWallet().ownEarnedPoints || 0) < OWN_POINTS_UNLOCK_TARGET) {
+          syncWalletFromServer(h, state.oauthToken || "");
+        }
       }
     }
   });
@@ -1594,7 +1640,7 @@ async function connectYouTubeAccount(opts = {}) {
         if (w.lockedPoints === 0) w.lockedPoints = LOCKED_REFERRAL_BONUS;
         saveWallet(w, handle);
       }
-      registerPendingReferralLocal(state.referredBy, handle);
+      registerPendingReferralLocal(state.referredBy, handle, { skipRemote: true });
     }
 
     const wWelcome = loadWallet();
@@ -1606,6 +1652,9 @@ async function connectYouTubeAccount(opts = {}) {
       wWelcome.supportedIdsToday.push("WELCOME_LOGIN");
       saveWallet(wWelcome, handle);
       grantedWelcomeLocal = true;
+      if (state.referredBy && normalizeHandle(state.referredBy) !== normalizeHandle(handle)) {
+        grantFirstInviteBonusLocal(state.referredBy);
+      }
     }
 
     updateYouTubeAuthUi();
@@ -2619,6 +2668,10 @@ function updateFormRedeemPreview() {
 }
 
 function openJoinModal() {
+  const activeH = state.ytUser?.handle || loadUserHandle() || "";
+  if (activeH && state.creatorsApiUrl && state.apiAvailable) {
+    syncWalletFromServer(activeH, state.oauthToken || "");
+  }
   els.submissionResult.classList.add("hidden");
   els.formThumbPreview.classList.add("hidden");
   if (state.referredBy && els.fInvitedBy && !els.fInvitedBy.value) {
