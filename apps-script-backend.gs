@@ -412,22 +412,44 @@ function ejecutarLimpiezaMensualTrigger() {
   runMonthlyCleanupServer(false);
 }
 
-function clearSheetDataRowsServer(sheetObj) {
+function isProtectedOwnerRow(row, handleColIdx, channelIdColIdx) {
+  const h = handleColIdx >= 0 ? normalizeHandle(row[handleColIdx]) : "";
+  if (h && h === normalizeHandle(FOUNDER_HANDLE)) return true;
+  if (channelIdColIdx >= 0 && FOUNDER_CHANNEL_ID) {
+    const ch = String(row[channelIdColIdx] || "").trim();
+    if (ch && ch === String(FOUNDER_CHANNEL_ID)) return true;
+  }
+  return false;
+}
+
+function clearSheetExceptOwnerServer(sheetObj, handleColIdx, channelIdColIdx) {
   if (!sheetObj) return 0;
   const lastRow = sheetObj.getLastRow();
   if (lastRow <= 1) return 0;
-  const count = lastRow - 1;
-  sheetObj.deleteRows(2, count);
-  return count;
+  const rows = sheetObj.getDataRange().getValues();
+  const width = rows[0].length;
+  const kept = [rows[0]];
+  let deletedCount = 0;
+  for (let i = 1; i < rows.length; i++) {
+    if (isProtectedOwnerRow(rows[i], handleColIdx, channelIdColIdx)) {
+      kept.push(rows[i]);
+    } else {
+      deletedCount++;
+    }
+  }
+  if (deletedCount === 0) return 0;
+  sheetObj.clearContents();
+  sheetObj.getRange(1, 1, kept.length, width).setValues(kept);
+  return deletedCount;
 }
 
 function resetAllUsersDataServer() {
   const deleted = {
-    wallets: clearSheetDataRowsServer(getWalletSheet()),
-    verifications: clearSheetDataRowsServer(getVerifySheet()),
-    referrals: clearSheetDataRowsServer(getReferralsSheet()),
-    payments: clearSheetDataRowsServer(getPaymentsSheet()),
-    cards: clearSheetDataRowsServer(getSheet())
+    wallets: clearSheetExceptOwnerServer(getWalletSheet(), 0, 1),
+    verifications: clearSheetExceptOwnerServer(getVerifySheet(), 1, 2),
+    referrals: clearSheetExceptOwnerServer(getReferralsSheet(), 1, -1),
+    payments: clearSheetExceptOwnerServer(getPaymentsSheet(), 2, -1),
+    cards: clearSheetExceptOwnerServer(getSheet(), 3, -1)
   };
 
   // Reinicia métricas de referidos/compras en Socios_Marketing manteniendo los socios activos y el cupo
@@ -1596,22 +1618,28 @@ function doGet() {
 }
 
 function doPost(e) {
+  let payload = {};
+  try {
+    payload = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+  } catch (parseErr) {
+    return jsonResponse({ ok: false, error: "JSON inválido" });
+  }
+  const action = payload.action || "";
+
+  // presence_ping usa solo CacheService: no bloquea ni espera el LockService de Sheets
+  if (action === "presence_ping") {
+    const sid = String(payload.sid || payload.handle || "anon-" + Date.now()).trim();
+    const activeCount = recordActivePresence(sid);
+    return jsonResponse({
+      ok: true,
+      activeUsers: activeCount,
+      dailyStats: getDailyStatsServer()
+    });
+  }
+
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
-    const payload = JSON.parse((e && e.postData && e.postData.contents) || "{}");
-    const action = payload.action || "";
-
-    if (action === "presence_ping") {
-      const sid = String(payload.sid || payload.handle || "anon-" + Date.now()).trim();
-      const activeCount = recordActivePresence(sid);
-      return jsonResponse({
-        ok: true,
-        activeUsers: activeCount,
-        dailyStats: getDailyStatsServer()
-      });
-    }
-
     const sheet = getSheet();
 
     if (action === "verify_founder_sub") {
@@ -1669,7 +1697,15 @@ function doPost(e) {
     }
 
     if (action === "get_wallet") {
-      settleExpiredBoostOrders(sheet);
+      try {
+        const settleCache = CacheService.getScriptCache();
+        if (!settleCache.get("SETTLE_THROTTLE_30S")) {
+          settleExpiredBoostOrders(sheet);
+          settleCache.put("SETTLE_THROTTLE_30S", "1", 30);
+        }
+      } catch (e) {
+        settleExpiredBoostOrders(sheet);
+      }
       const accessToken = String(payload.accessToken || "").trim();
       const authChannel = accessToken ? getAuthenticatedChannel(accessToken) : null;
       const effectiveHandle = (authChannel && authChannel.customUrl) || String(payload.handle || "").trim();
@@ -1785,7 +1821,8 @@ function doPost(e) {
         partnerReferrals: partnerReferrals,
         partnerPayouts: partnerPayouts,
         affiliateStats: getAffiliateStatsServer(),
-        dailyStats: getDailyStatsServer()
+        dailyStats: getDailyStatsServer(),
+        activeUsers: getActiveUsersServerCount()
       });
     }
 
@@ -2671,8 +2708,9 @@ function doPost(e) {
         return jsonResponse({ ok: false, error: "Acceso denegado." });
       }
       const handle = normalizeHandle(payload.handle || "");
-      if (!handle || handle === normalizeHandle(FOUNDER_HANDLE)) {
-        return jsonResponse({ ok: false, error: "Usuario inválido." });
+      const reqChannelId = String(payload.channelId || "").trim();
+      if (!handle || handle === normalizeHandle(FOUNDER_HANDLE) || (FOUNDER_CHANNEL_ID && reqChannelId === String(FOUNDER_CHANNEL_ID))) {
+        return jsonResponse({ ok: false, error: "El usuario propietario @jeydedmusic está protegido y no se puede eliminar." });
       }
       const wSheet = getWalletSheet();
       const wRows = wSheet.getDataRange().getValues();

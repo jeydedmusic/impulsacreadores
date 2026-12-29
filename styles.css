@@ -3134,3 +3134,10 @@ code {
     flex-direction: column;
   }
 }
+
+#canjes,
+#privacidad,
+#faq {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 420px;
+}

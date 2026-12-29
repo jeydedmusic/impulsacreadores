@@ -13,7 +13,10 @@ const REFERRALS_LOCAL_KEY = "impulsacreadores_referrals_v1";
 const AFFILIATE_PAYOUTS_LOCAL_KEY = "impulsacreadores_aff_payouts_v1";
 const PENDING_REFERRAL_KEY = "impulsacreadores_pending_ref_v1";
 
-const API_CACHE_TTL_MS = 15 * 1000;
+const API_CACHE_TTL_MS = 60 * 1000;
+const API_STALE_MAX_MS = 10 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 12000;
+const OWNER_HANDLE_PROTECTED = "jeydedmusic";
 const MAX_LOCAL_ENTRIES = 50;
 const PAGE_SIZE = 9;
 const WATCH_SECONDS = 15;
@@ -77,6 +80,8 @@ const state = {
   dailyStats: null,
   activeUsersCount: 1,
   lastCleanupMonth: "",
+  isSyncingWallet: false,
+  isPingingPresence: false,
   ytPlayer: null,
   ytApiPromise: null,
   watchTimerId: null,
@@ -852,17 +857,26 @@ function getEffectiveSupports(c) {
 
 async function syncApiAction(payload) {
   if (!state.creatorsApiUrl) return null;
+  const act = String(payload?.action || "");
+  const readOnlyActions = new Set(["get_wallet", "presence_ping", "admin_get_dashboard", "check_bep20_order"]);
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timerId = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
   try {
-    localStorage.removeItem(API_CACHE_KEY);
+    if (!readOnlyActions.has(act)) {
+      localStorage.removeItem(API_CACHE_KEY);
+    }
     const res = await fetch(state.creatorsApiUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload),
+      signal: controller ? controller.signal : undefined,
     });
     return await res.json();
   } catch (err) {
     console.warn("No se pudo sincronizar con creatorsApiUrl:", err);
     return null;
+  } finally {
+    if (timerId) clearTimeout(timerId);
   }
 }
 
@@ -1054,45 +1068,58 @@ function getPartnerSlotSnapshot() {
   };
 }
 
+function readApiCacheEntry(maxAgeMs = API_CACHE_TTL_MS) {
+  try {
+    const cachedRaw = localStorage.getItem(API_CACHE_KEY);
+    if (!cachedRaw) return null;
+    const cached = JSON.parse(cachedRaw);
+    if (Date.now() - Number(cached.ts || 0) < maxAgeMs && Array.isArray(cached.creators)) {
+      return cached;
+    }
+  } catch {
+    // Ignorar error de caché
+  }
+  return null;
+}
+
 async function fetchRemoteCreatorsWithCache(apiUrl, bypassCache = false) {
   if (!bypassCache) {
-    try {
-      const cachedRaw = localStorage.getItem(API_CACHE_KEY);
-      if (cachedRaw) {
-        const cached = JSON.parse(cachedRaw);
-        if (Date.now() - cached.ts < API_CACHE_TTL_MS && Array.isArray(cached.creators)) {
-          if (cached.affiliateStats) applyServerAffiliateStats(cached.affiliateStats);
-          if (cached.dailyStats) state.dailyStats = cached.dailyStats;
-          if (typeof cached.activeUsers === "number") state.activeUsersCount = Math.max(1, cached.activeUsers);
-          return cached.creators;
-        }
-      }
-    } catch {
-      // Ignorar error de caché
+    const cached = readApiCacheEntry(API_CACHE_TTL_MS);
+    if (cached) {
+      if (cached.affiliateStats) applyServerAffiliateStats(cached.affiliateStats);
+      if (cached.dailyStats) state.dailyStats = cached.dailyStats;
+      if (typeof cached.activeUsers === "number") state.activeUsersCount = Math.max(1, cached.activeUsers);
+      return cached.creators;
     }
   }
 
-  const res = await fetch(apiUrl);
-  const data = await res.json();
-  if (data.affiliateStats) applyServerAffiliateStats(data.affiliateStats);
-  if (data.dailyStats) state.dailyStats = data.dailyStats;
-  if (typeof data.activeUsers === "number") state.activeUsersCount = Math.max(1, data.activeUsers);
-  const list = Array.isArray(data.creators) ? data.creators : [];
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timerId = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
   try {
-    localStorage.setItem(
-      API_CACHE_KEY,
-      JSON.stringify({
-        ts: Date.now(),
-        creators: list,
-        affiliateStats: data.affiliateStats || null,
-        dailyStats: data.dailyStats || null,
-        activeUsers: state.activeUsersCount,
-      })
-    );
-  } catch {
-    // Ignorar
+    const res = await fetch(apiUrl, { signal: controller ? controller.signal : undefined });
+    const data = await res.json();
+    if (data.affiliateStats) applyServerAffiliateStats(data.affiliateStats);
+    if (data.dailyStats) state.dailyStats = data.dailyStats;
+    if (typeof data.activeUsers === "number") state.activeUsersCount = Math.max(1, data.activeUsers);
+    const list = Array.isArray(data.creators) ? data.creators : [];
+    try {
+      localStorage.setItem(
+        API_CACHE_KEY,
+        JSON.stringify({
+          ts: Date.now(),
+          creators: list,
+          affiliateStats: data.affiliateStats || null,
+          dailyStats: data.dailyStats || null,
+          activeUsers: state.activeUsersCount,
+        })
+      );
+    } catch {
+      // Ignorar
+    }
+    return list;
+  } finally {
+    if (timerId) clearTimeout(timerId);
   }
-  return list;
 }
 
 async function loadShardChunk(category, page) {
@@ -1211,6 +1238,19 @@ function applyOneTimeLocalResetIfNeeded() {
   }
 }
 
+function mergeCreatorsWithLocal(remoteCreators) {
+  const localEntries = loadLocalCreators().map((c) => ({ ...c, isLocalPreview: true }));
+  const seenIds = new Set(localEntries.map((c) => String(c.id)));
+  const seenVideos = new Set(
+    localEntries.map((c) => `${normalizeHandle(c.handle)}|${String(c.videoUrl || "").trim().toLowerCase()}`)
+  );
+  const dedupedRemote = (Array.isArray(remoteCreators) ? remoteCreators : []).filter((c) => {
+    const key = `${normalizeHandle(c.handle)}|${String(c.videoUrl || "").trim().toLowerCase()}`;
+    return !seenIds.has(String(c.id)) && !seenVideos.has(key);
+  });
+  return [...localEntries, ...dedupedRemote];
+}
+
 async function init() {
   applyOneTimeLocalResetIfNeeded();
   loadGoogleOAuthScript().catch(() => {});
@@ -1226,57 +1266,15 @@ async function init() {
   }
   detectReferralParam();
 
-  try {
-    const res = await fetch("creators.json");
-    const data = await res.json();
-    state.founder = data.founder || null;
-    state.submitFormUrl = data.submitFormUrl || "";
-    state.creatorsApiUrl = data.creatorsApiUrl || "";
-    state.manifestUrl = data.manifestUrl || "";
-    state.googleClientId = data.googleClientId || "";
-    state.adminEmail = String(data.adminEmail || ADMIN_EMAIL).toLowerCase();
-    if (data.paymentConfig) state.paymentConfig = { ...state.paymentConfig, ...data.paymentConfig };
-    if (Array.isArray(data.packages) && data.packages.length > 0) state.packages = data.packages;
-    if (data.affiliateConfig) state.affiliateConfig = { ...state.affiliateConfig, ...data.affiliateConfig };
-
-    let remoteCreators = Array.isArray(data.creators) ? data.creators : [];
-
-    if (state.manifestUrl) {
-      try {
-        const mRes = await fetch(state.manifestUrl);
-        state.manifest = await mRes.json();
-        state.manifestChunkPage = 1;
-        remoteCreators = await loadShardChunk("Todos", 1);
-      } catch (err) {
-        console.warn("No se pudo cargar manifestUrl:", err);
-      }
-    } else if (state.creatorsApiUrl) {
-      try {
-        const cachedOrFresh = await fetchRemoteCreatorsWithCache(state.creatorsApiUrl);
-        state.apiAvailable = true;
-        if (cachedOrFresh.length > 0) {
-          remoteCreators = cachedOrFresh;
-        }
-      } catch (err) {
-        state.apiAvailable = false;
-        console.warn("Modo local activo (Apps Script aún no público):", err);
-      }
-    }
-
-    const localEntries = loadLocalCreators().map((c) => ({ ...c, isLocalPreview: true }));
-    const seenIds = new Set(localEntries.map((c) => String(c.id)));
-    const seenVideos = new Set(
-      localEntries.map((c) => `${normalizeHandle(c.handle)}|${String(c.videoUrl || "").trim().toLowerCase()}`)
-    );
-    const dedupedRemote = remoteCreators.filter((c) => {
-      const key = `${normalizeHandle(c.handle)}|${String(c.videoUrl || "").trim().toLowerCase()}`;
-      return !seenIds.has(String(c.id)) && !seenVideos.has(key);
-    });
-    const merged = [...localEntries, ...dedupedRemote];
-    state.creators = merged;
-  } catch (err) {
-    console.error("No se pudo cargar creators.json:", err);
-    state.creators = loadLocalCreators().map((c) => ({ ...c, isLocalPreview: true }));
+  // Arranque instantáneo con caché local (<50ms) para que la página responda al instante sin congelarse
+  const staleCache = readApiCacheEntry(API_STALE_MAX_MS);
+  if (staleCache) {
+    if (staleCache.affiliateStats) applyServerAffiliateStats(staleCache.affiliateStats);
+    if (staleCache.dailyStats) state.dailyStats = staleCache.dailyStats;
+    if (typeof staleCache.activeUsers === "number") state.activeUsersCount = Math.max(1, staleCache.activeUsers);
+    state.creators = mergeCreatorsWithLocal(staleCache.creators);
+  } else {
+    state.creators = mergeCreatorsWithLocal([]);
   }
 
   settleLocalExpiredOrders();
@@ -1290,12 +1288,69 @@ async function init() {
   updateRoleTabsUi();
   renderPartnerSection();
   renderAdminSection();
-
-  if (savedHandle && state.creatorsApiUrl && state.apiAvailable) {
-    await syncWalletFromServer(savedHandle, "");
-  }
-  pingActivePresence();
   bindEvents();
+
+  // Sincronización en segundo plano sin bloquear la interacción del usuario
+  (async () => {
+    try {
+      const res = await fetch("creators.json");
+      const data = await res.json();
+      state.founder = data.founder || null;
+      state.submitFormUrl = data.submitFormUrl || "";
+      state.creatorsApiUrl = data.creatorsApiUrl || "";
+      state.manifestUrl = data.manifestUrl || "";
+      state.googleClientId = data.googleClientId || "";
+      state.adminEmail = String(data.adminEmail || ADMIN_EMAIL).toLowerCase();
+      if (data.paymentConfig) state.paymentConfig = { ...state.paymentConfig, ...data.paymentConfig };
+      if (Array.isArray(data.packages) && data.packages.length > 0) state.packages = data.packages;
+      if (data.affiliateConfig) state.affiliateConfig = { ...state.affiliateConfig, ...data.affiliateConfig };
+
+      let remoteCreators = Array.isArray(data.creators) ? data.creators : [];
+
+      if (state.manifestUrl) {
+        try {
+          const mRes = await fetch(state.manifestUrl);
+          state.manifest = await mRes.json();
+          state.manifestChunkPage = 1;
+          remoteCreators = await loadShardChunk("Todos", 1);
+        } catch (err) {
+          console.warn("No se pudo cargar manifestUrl:", err);
+        }
+      } else if (state.creatorsApiUrl) {
+        try {
+          const cachedOrFresh = await fetchRemoteCreatorsWithCache(state.creatorsApiUrl, false);
+          state.apiAvailable = true;
+          if (cachedOrFresh.length > 0 || !staleCache) {
+            remoteCreators = cachedOrFresh;
+          } else {
+            remoteCreators = staleCache.creators;
+          }
+        } catch (err) {
+          state.apiAvailable = false;
+          console.warn("Modo local activo (Apps Script aún no público):", err);
+        }
+      }
+
+      state.creators = mergeCreatorsWithLocal(remoteCreators);
+      settleLocalExpiredOrders();
+      renderWalletAndStats();
+      renderCategories();
+      renderCreators();
+      renderMyChannelPanel();
+      updateRoleTabsUi();
+      renderPartnerSection();
+      renderAdminSection();
+
+      if (savedHandle && state.creatorsApiUrl && state.apiAvailable) {
+        syncWalletFromServer(savedHandle, "");
+      } else {
+        pingActivePresence();
+      }
+    } catch (err) {
+      console.error("No se pudo cargar creators.json:", err);
+    }
+  })();
+
   setInterval(() => {
     if (settleLocalExpiredOrders()) {
       renderWalletAndStats();
@@ -1307,13 +1362,14 @@ async function init() {
 
   setInterval(() => {
     if (document.visibilityState === "visible") {
-      pingActivePresence();
       const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
       if (h && state.creatorsApiUrl && state.apiAvailable) {
         syncWalletFromServer(h, state.oauthToken || "");
+      } else {
+        pingActivePresence();
       }
     }
-  }, 25000);
+  }, 45000);
 
   // Actualización en tiempo real del panel de Socios (compras y comisiones de referidos al instante)
   setInterval(() => {
@@ -1327,15 +1383,16 @@ async function init() {
       const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
       if (h) syncWalletFromServer(h, state.oauthToken || "");
     }
-  }, 12000);
+  }, 15000);
 
   document.addEventListener("visibilitychange", () => {
     saveWallet(loadWallet());
     if (document.visibilityState === "visible") {
-      pingActivePresence();
       const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
       if (h && state.creatorsApiUrl && state.apiAvailable) {
         syncWalletFromServer(h, state.oauthToken || "");
+      } else {
+        pingActivePresence();
       }
     }
   });
@@ -1472,99 +1529,104 @@ function renderMyChannelPanel() {
 }
 
 async function syncWalletFromServer(handle, accessToken) {
-  if (!state.creatorsApiUrl) return;
-  const localBefore = loadWallet();
-  const prevBalance = Number(localBefore.points || 0);
-  const res = await syncApiAction({
-    action: "get_wallet",
-    handle,
-    accessToken,
-    referredBy: state.referredBy || localBefore.referredBy || loadPendingReferralLocal() || "",
-  });
-  if (res && res.dailyLimitReached) {
-    showToast(res.error || "Límite diario de 10.000 usuarios alcanzado. Intenta mañana.");
-  }
-  if (res && res.ok) {
-    const wallet = loadWallet();
-    if (typeof res.balance === "number") {
-      if (res.hasWallet) {
-        wallet.points = Math.max(0, Number(res.balance || 0));
-        if (typeof res.ownEarnedPoints === "number") {
-          wallet.ownEarnedPoints = Math.max(0, Number(res.ownEarnedPoints || 0));
+  if (!state.creatorsApiUrl || state.isSyncingWallet) return;
+  state.isSyncingWallet = true;
+  try {
+    const localBefore = loadWallet();
+    const prevBalance = Number(localBefore.points || 0);
+    const res = await syncApiAction({
+      action: "get_wallet",
+      handle,
+      accessToken,
+      referredBy: state.referredBy || localBefore.referredBy || loadPendingReferralLocal() || "",
+    });
+    if (res && res.dailyLimitReached) {
+      showToast(res.error || "Límite diario de 10.000 usuarios alcanzado. Intenta mañana.");
+    }
+    if (res && res.ok) {
+      const wallet = loadWallet();
+      if (typeof res.balance === "number") {
+        if (res.hasWallet) {
+          wallet.points = Math.max(0, Number(res.balance || 0));
+          if (typeof res.ownEarnedPoints === "number") {
+            wallet.ownEarnedPoints = Math.max(0, Number(res.ownEarnedPoints || 0));
+          }
+        } else {
+          if (res.balance > wallet.points) wallet.points = res.balance;
+          if (typeof res.ownEarnedPoints === "number" && res.ownEarnedPoints > wallet.ownEarnedPoints) {
+            wallet.ownEarnedPoints = res.ownEarnedPoints;
+          }
         }
-      } else {
-        if (res.balance > wallet.points) wallet.points = res.balance;
-        if (typeof res.ownEarnedPoints === "number" && res.ownEarnedPoints > wallet.ownEarnedPoints) {
-          wallet.ownEarnedPoints = res.ownEarnedPoints;
+        if (res.referredBy && !wallet.referredBy) {
+          wallet.referredBy = res.referredBy;
+        }
+        if (typeof res.lockedPoints === "number" && !wallet.referralBonusUnlocked) {
+          wallet.lockedPoints = res.lockedPoints;
+        }
+        wallet.welcomeBonusClaimed = Boolean(res.welcomeBonusClaimed || res.welcomeGranted);
+        if (res.first50ReferralClaimed) wallet.first50ReferralClaimed = true;
+        if (res.firstInviteBonusClaimed || res.shareLinkBonusClaimed) wallet.firstInviteBonusClaimed = true;
+        if (res.bonusUnlocked) {
+          wallet.referralBonusUnlocked = true;
+          wallet.lockedPoints = 0;
+        }
+        if (res.hasVip200) wallet.hasVip200 = true;
+        if (res.hasPaidPackage) wallet.hasPaidPackage = true;
+        if (res.founderSubVerified) {
+          wallet.founderSubVerified = true;
+          saveFounderSubState({ verified: true, handle: formatHandle(handle), method: "Google Sheets" });
+        }
+        if (Array.isArray(res.claimedKeys) && res.claimedKeys.length > 0) {
+          const mergedSet = new Set([...(wallet.supportedIdsToday || []), ...res.claimedKeys]);
+          wallet.supportedIdsToday = Array.from(mergedSet);
+          if (res.claimedKeys.includes("WELCOME_LOGIN")) wallet.welcomeBonusClaimed = true;
+          if (res.claimedKeys.includes("FIRST_50_REF_BONUS")) wallet.first50ReferralClaimed = true;
+          if (res.claimedKeys.includes("FIRST_REF_REG")) wallet.firstInviteBonusClaimed = true;
+        }
+        if (wallet.welcomeBonusClaimed || Number(wallet.ownEarnedPoints || 0) > 0) {
+          clearPendingReferralLocal();
+        }
+        saveWallet(wallet, handle);
+        const gainedFromServer = Number(wallet.points || 0) - prevBalance;
+        if (res.welcomeGranted) {
+          showToast(`🎁 ¡Bienvenido/a ${formatHandle(handle)}! Recibiste +${WELCOME_LOGIN_BONUS} pts de regalo (listos para subir tu ficha).`);
+        } else if (gainedFromServer > 0 && prevBalance > 0) {
+          showToast(`⚡ ¡Se acreditaron +${gainedFromServer} pts nuevos a tu saldo! Total: ${wallet.points} pts.`);
         }
       }
-      if (res.referredBy && !wallet.referredBy) {
-        wallet.referredBy = res.referredBy;
+      if (res.partnerRecord) {
+        const list = loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== normalizeHandle(handle));
+        list.unshift(res.partnerRecord);
+        saveAffiliatesLocal(list);
+      } else if (res.hasWallet !== undefined || res.affiliateStats) {
+        const cleanH = normalizeHandle(handle);
+        saveAffiliatesLocal(loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== cleanH));
+        saveAffiliatePayoutsLocal(loadAffiliatePayoutsLocal().filter((p) => normalizeHandle(p.handle) !== cleanH));
       }
-      if (typeof res.lockedPoints === "number" && !wallet.referralBonusUnlocked) {
-        wallet.lockedPoints = res.lockedPoints;
+      if (Array.isArray(res.partnerReferrals)) {
+        const cleanH = normalizeHandle(handle);
+        const others = loadReferralsLocal().filter((r) => normalizeHandle(r.inviter) !== cleanH);
+        saveReferralsLocal([...res.partnerReferrals, ...others]);
       }
-      wallet.welcomeBonusClaimed = Boolean(res.welcomeBonusClaimed || res.welcomeGranted);
-      if (res.first50ReferralClaimed) wallet.first50ReferralClaimed = true;
-      if (res.firstInviteBonusClaimed || res.shareLinkBonusClaimed) wallet.firstInviteBonusClaimed = true;
-      if (res.bonusUnlocked) {
-        wallet.referralBonusUnlocked = true;
-        wallet.lockedPoints = 0;
+      if (Array.isArray(res.partnerPayouts)) {
+        const cleanH = normalizeHandle(handle);
+        const othersPo = loadAffiliatePayoutsLocal().filter((p) => normalizeHandle(p.handle) !== cleanH);
+        saveAffiliatePayoutsLocal([...res.partnerPayouts, ...othersPo]);
       }
-      if (res.hasVip200) wallet.hasVip200 = true;
-      if (res.hasPaidPackage) wallet.hasPaidPackage = true;
-      if (res.founderSubVerified) {
-        wallet.founderSubVerified = true;
-        saveFounderSubState({ verified: true, handle: formatHandle(handle), method: "Google Sheets" });
-      }
-      if (Array.isArray(res.claimedKeys) && res.claimedKeys.length > 0) {
-        const mergedSet = new Set([...(wallet.supportedIdsToday || []), ...res.claimedKeys]);
-        wallet.supportedIdsToday = Array.from(mergedSet);
-        if (res.claimedKeys.includes("WELCOME_LOGIN")) wallet.welcomeBonusClaimed = true;
-        if (res.claimedKeys.includes("FIRST_50_REF_BONUS")) wallet.first50ReferralClaimed = true;
-        if (res.claimedKeys.includes("FIRST_REF_REG")) wallet.firstInviteBonusClaimed = true;
-      }
-      if (wallet.welcomeBonusClaimed || Number(wallet.ownEarnedPoints || 0) > 0) {
-        clearPendingReferralLocal();
-      }
-      saveWallet(wallet, handle);
-      const gainedFromServer = Number(wallet.points || 0) - prevBalance;
-      if (res.welcomeGranted) {
-        showToast(`🎁 ¡Bienvenido/a ${formatHandle(handle)}! Recibiste +${WELCOME_LOGIN_BONUS} pts de regalo (listos para subir tu ficha).`);
-      } else if (gainedFromServer > 0 && prevBalance > 0) {
-        showToast(`⚡ ¡Se acreditaron +${gainedFromServer} pts nuevos a tu saldo! Total: ${wallet.points} pts.`);
-      }
+      if (res.affiliateStats) applyServerAffiliateStats(res.affiliateStats);
+      if (res.dailyStats) state.dailyStats = res.dailyStats;
+      if (typeof res.activeUsers === "number") state.activeUsersCount = Math.max(1, res.activeUsers);
+      renderWalletAndStats();
+      renderCreators();
+      renderMyChannelPanel();
+      updateOwnPointsGateUi();
+      updateRoleTabsUi();
+      renderPartnerSection();
+      renderAdminSection();
+      if (state.activeVideoCreator) syncVideoActionButtonsState(state.activeVideoCreator);
     }
-    if (res.partnerRecord) {
-      const list = loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== normalizeHandle(handle));
-      list.unshift(res.partnerRecord);
-      saveAffiliatesLocal(list);
-    } else if (res.hasWallet !== undefined || res.affiliateStats) {
-      const cleanH = normalizeHandle(handle);
-      saveAffiliatesLocal(loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== cleanH));
-      saveAffiliatePayoutsLocal(loadAffiliatePayoutsLocal().filter((p) => normalizeHandle(p.handle) !== cleanH));
-    }
-    if (Array.isArray(res.partnerReferrals)) {
-      const cleanH = normalizeHandle(handle);
-      const others = loadReferralsLocal().filter((r) => normalizeHandle(r.inviter) !== cleanH);
-      saveReferralsLocal([...res.partnerReferrals, ...others]);
-    }
-    if (Array.isArray(res.partnerPayouts)) {
-      const cleanH = normalizeHandle(handle);
-      const othersPo = loadAffiliatePayoutsLocal().filter((p) => normalizeHandle(p.handle) !== cleanH);
-      saveAffiliatePayoutsLocal([...res.partnerPayouts, ...othersPo]);
-    }
-    if (res.affiliateStats) applyServerAffiliateStats(res.affiliateStats);
-    if (res.dailyStats) state.dailyStats = res.dailyStats;
-    if (typeof res.activeUsers === "number") state.activeUsersCount = Math.max(1, res.activeUsers);
-    renderWalletAndStats();
-    renderCreators();
-    renderMyChannelPanel();
-    updateOwnPointsGateUi();
-    updateRoleTabsUi();
-    renderPartnerSection();
-    renderAdminSection();
-    if (state.activeVideoCreator) syncVideoActionButtonsState(state.activeVideoCreator);
+  } finally {
+    state.isSyncingWallet = false;
   }
 }
 
@@ -1811,18 +1873,23 @@ function renderActiveUsersCounter() {
 
 async function pingActivePresence() {
   renderActiveUsersCounter();
-  if (!state.creatorsApiUrl || !state.apiAvailable) return;
-  const sid = getPresenceSessionId();
-  const handle = state.ytUser?.handle || loadUserHandle() || "";
-  const res = await syncApiAction({ action: "presence_ping", sid, handle });
-  if (res && res.ok) {
-    if (typeof res.activeUsers === "number") {
-      state.activeUsersCount = Math.max(1, res.activeUsers);
+  if (!state.creatorsApiUrl || !state.apiAvailable || state.isPingingPresence) return;
+  state.isPingingPresence = true;
+  try {
+    const sid = getPresenceSessionId();
+    const handle = state.ytUser?.handle || loadUserHandle() || "";
+    const res = await syncApiAction({ action: "presence_ping", sid, handle });
+    if (res && res.ok) {
+      if (typeof res.activeUsers === "number") {
+        state.activeUsersCount = Math.max(1, res.activeUsers);
+      }
+      if (res.dailyStats) {
+        state.dailyStats = res.dailyStats;
+      }
+      renderActiveUsersCounter();
     }
-    if (res.dailyStats) {
-      state.dailyStats = res.dailyStats;
-    }
-    renderActiveUsersCounter();
+  } finally {
+    state.isPingingPresence = false;
   }
 }
 
@@ -1934,18 +2001,23 @@ function getOrderedActiveNonFounderCards() {
 
   vipCards.sort((a, b) => computePriorityScore(b) - computePriorityScore(a));
   regularCards.sort(fifoSort);
-  return { vipCards, regularCards, combined: [...vipCards, ...regularCards] };
+  const combined = [...vipCards, ...regularCards];
+  const combinedPosMap = new Map(combined.map((c, idx) => [String(c.id), idx + 1]));
+  const regularPosMap = new Map(regularCards.map((c, idx) => [String(c.id), idx]));
+  return { vipCards, regularCards, combined, combinedPosMap, regularPosMap };
 }
 
-function getQueueInfo(creator) {
+function getQueueInfo(creator, precomputedOrder = null) {
   if (!creator || isFounderEntry(creator)) return { pos: 0, total: 0, isVip: false, inActiveWindow: true };
-  const { regularCards, combined } = getOrderedActiveNonFounderCards();
-  const posIdx = combined.findIndex((c) => String(c.id) === String(creator.id));
-  const regIdx = regularCards.findIndex((c) => String(c.id) === String(creator.id));
+  const order = precomputedOrder || getOrderedActiveNonFounderCards();
+  const { regularCards, combined, combinedPosMap, regularPosMap } = order;
+  const key = String(creator.id);
+  const pos = combinedPosMap.get(key);
+  const regIdx = regularPosMap.has(key) ? regularPosMap.get(key) : -1;
   const isVip = isVip200Card(creator);
   const inActiveWindow = isVip || regularCards.length <= HIGH_TRAFFIC_THRESHOLD || (regIdx !== -1 && regIdx < HIGH_TRAFFIC_THRESHOLD);
   return {
-    pos: posIdx === -1 ? combined.length + 1 : posIdx + 1,
+    pos: pos || combined.length + 1,
     regPos: regIdx === -1 ? regularCards.length + 1 : regIdx + 1,
     total: combined.length,
     isVip,
@@ -1983,10 +2055,10 @@ function computePriorityScore(c) {
   return ((activeQuotaBonus + pointsPower + freshBonus) * timeGravity * completionPenalty) / (1 + supports * 0.2);
 }
 
-function getFilteredCreators() {
+function getFilteredCreators(precomputedOrder = null) {
   const q = state.search.trim().toLowerCase();
-  const { combined } = getOrderedActiveNonFounderCards();
-  const orderedIds = new Map(combined.map((c, idx) => [String(c.id), idx + 1]));
+  const order = precomputedOrder || getOrderedActiveNonFounderCards();
+  const orderedIds = order.combinedPosMap || new Map(order.combined.map((c, idx) => [String(c.id), idx + 1]));
 
   const filtered = state.creators.filter((c) => {
     if (isCardFinished(c)) return false;
@@ -2089,8 +2161,9 @@ function settleLocalExpiredOrders() {
 
 function renderCreators() {
   settleLocalExpiredOrders();
-  const highTraffic = isHighTrafficMode();
-  const activeRegular = getActiveRegularQueueCount();
+  const orderedData = getOrderedActiveNonFounderCards();
+  const activeRegular = orderedData.regularCards.length;
+  const highTraffic = activeRegular > HIGH_TRAFFIC_THRESHOLD;
   if (els.queueModeNotice) {
     els.queueModeNotice.className = `queue-mode-notice ${highTraffic ? "is-high-traffic" : ""}`;
     els.queueModeNotice.textContent = highTraffic
@@ -2098,7 +2171,7 @@ function renderCreators() {
       : `Cola sin saturación (${activeRegular}/10 fichas activas): permanecen visibles de forma indefinida hasta completar sus objetivos.`;
   }
 
-  const allFiltered = getFilteredCreators();
+  const allFiltered = getFilteredCreators(orderedData);
   const visible = allFiltered.slice(0, state.visibleLimit);
   const supportedIds = new Set(loadWallet().supportedIdsToday);
   const founderVerified = loadFounderSubState().verified;
@@ -2119,7 +2192,7 @@ function renderCreators() {
   visible.forEach((creator) => {
     const founder = isFounderEntry(creator);
     const vip200 = isVip200Card(creator);
-    const qInfo = founder ? null : getQueueInfo(creator);
+    const qInfo = founder ? null : getQueueInfo(creator, orderedData);
     const isAmbassador = !founder && (creator.tier === "embajador" || Number(creator.referrals || 0) >= 2);
     const supportsReceived = getEffectiveSupports(creator);
     const remainingQuota = Math.max(0, Number(creator.boostQuota || 0) - supportsReceived);
@@ -4326,6 +4399,7 @@ function renderAdminSection() {
         : "";
     users.forEach((u) => {
       const tr = document.createElement("tr");
+      const isProtectedOwner = normalizeHandle(u.handle) === OWNER_HANDLE_PROTECTED;
       const planBadge = u.hasVip200
         ? '<span class="badge badge-vip">VIP 200</span>'
         : u.hasPaidPackage
@@ -4337,7 +4411,11 @@ function renderAdminSection() {
         <td>${Number(u.ownEarnedPoints || 0)} propios / ${Number(u.lockedPoints || 0)} bloq.</td>
         <td>${escapeHtml(u.referredBy || "Directo")}</td>
         <td>${planBadge}</td>
-        <td><button type="button" class="link-btn link-btn-danger btn-admin-delete-user" style="font-size:0.74rem;">✕ Eliminar</button></td>
+        <td>${
+          isProtectedOwner
+            ? '<span class="badge badge-vip" title="Usuario propietario protegido">👑 Propietario</span>'
+            : '<button type="button" class="link-btn link-btn-danger btn-admin-delete-user" style="font-size:0.74rem;">✕ Eliminar</button>'
+        }</td>
       `;
       const delUserBtn = tr.querySelector(".btn-admin-delete-user");
       if (delUserBtn) delUserBtn.addEventListener("click", () => handleAdminDeleteUser(u));
@@ -4499,6 +4577,10 @@ async function handleAdminDeleteAffiliate(aff) {
 
 async function handleAdminDeleteUser(user) {
   if (!isAdminUser() || !user || !user.handle) return;
+  if (normalizeHandle(user.handle) === OWNER_HANDLE_PROTECTED) {
+    showToast("👑 Tu usuario de propietario @jeydedmusic está protegido y no se puede borrar.");
+    return;
+  }
   if (!window.confirm(`¿Eliminar definitivamente al usuario ${user.handle} y su saldo guardado? Esta acción no se puede deshacer.`)) {
     return;
   }
@@ -4506,6 +4588,7 @@ async function handleAdminDeleteUser(user) {
     const res = await syncApiAction({
       action: "admin_delete_user",
       handle: user.handle,
+      channelId: user.channelId || "",
       accessToken: state.oauthToken,
     });
     if (res && !res.ok) {
@@ -4526,7 +4609,12 @@ async function handleAdminDeleteUser(user) {
 
 async function handleAdminResetAllUsers() {
   if (!isAdminUser()) return;
-  if (!window.confirm("⚠️ ¿BORRAR TODA LA DATA DE USUARIOS REGISTRADOS? Se eliminarán billeteras, puntos, verificaciones, referidos, pagos y fichas anteriores para empezar de cero con la nueva modalidad. Tus cupos/socios activos se conservan.")) {
+  const confirmed = window.confirm(
+    "⚠️ ¿Estás seguro de borrar TODA la data de usuarios?\n\n" +
+    "Se borrarán todas las billeteras, puntos, verificaciones, referidos, pagos y fichas de todos los usuarios registrados, MENOS tu usuario de propietario @jeydedmusic (es el único que NO se puede borrar; todos los demás sí se eliminarán).\n\n" +
+    "¿Deseas continuar?"
+  );
+  if (!confirmed) {
     return;
   }
   if (state.creatorsApiUrl && state.apiAvailable && (await ensureAdminServerToken())) {
@@ -4544,6 +4632,11 @@ async function handleAdminResetAllUsers() {
     }
   }
 
+  // Conserva únicamente el perfil/billetera/fichas del propietario @jeydedmusic y borra todos los demás
+  const allWallets = loadWalletsByHandleMap();
+  const ownerWallet = allWallets[OWNER_HANDLE_PROTECTED] ? sanitizeWallet(allWallets[OWNER_HANDLE_PROTECTED]) : null;
+  const ownerCards = loadLocalCreators().filter((c) => normalizeHandle(c.handle) === OWNER_HANDLE_PROTECTED);
+
   [
     STORAGE_KEY,
     WALLET_KEY,
@@ -4555,16 +4648,30 @@ async function handleAdminResetAllUsers() {
     REFERRALS_LOCAL_KEY,
     PENDING_REFERRAL_KEY,
   ].forEach((k) => localStorage.removeItem(k));
-  state.creators = [];
-  state.adminUsers = [];
+
+  if (ownerWallet) {
+    saveWalletsByHandleMap({ [OWNER_HANDLE_PROTECTED]: ownerWallet });
+    if (getActiveIdentityHandle() === OWNER_HANDLE_PROTECTED) {
+      localStorage.setItem(WALLET_KEY, JSON.stringify(ownerWallet));
+    }
+  }
+  if (ownerCards.length > 0) {
+    saveLocalCreators(ownerCards);
+  }
+
+  state.creators = (state.creators || []).filter((c) => normalizeHandle(c.handle) === OWNER_HANDLE_PROTECTED);
+  state.adminUsers = (state.adminUsers || []).filter((u) => normalizeHandle(u.handle) === OWNER_HANDLE_PROTECTED);
   state.adminPayments = [];
+  if (state.creatorsApiUrl && state.apiAvailable && state.oauthToken) {
+    await refreshAdminFromServer({ silent: true });
+  }
   renderWalletAndStats();
   renderCategories();
   renderCreators();
   renderMyChannelPanel();
   renderPartnerSection();
   renderAdminSection();
-  showToast("✓ Toda la data de usuarios fue borrada. Sistema listo desde cero.");
+  showToast("✓ Data borrada: se eliminaron todos los demás usuarios y se conservó únicamente a @jeydedmusic.");
 }
 
 async function handleAdminMonthlyCleanup() {
