@@ -25,11 +25,12 @@ const BSC_RPC_URLS = [
 ];
 const HIGH_TRAFFIC_THRESHOLD = 10; // Activa límite de 30 min solo cuando hay >10 fichas regulares
 const ORDER_MAX_MS = 30 * 60 * 1000; // 30 minutos máximo en alta demanda
-const DAILY_USER_LIMIT = 1000; // Límite diario para mantener ligera y sin sobrecarga la plataforma
-const REFERRAL_BONUS_POINTS = 50; // Bono doble (50 pts = 5 suscriptores para invitado e invitador)
+const DAILY_USER_LIMIT = 10000; // Máximo estándar diario de Google Cloud Console (10,000 unidades/día)
+const REFERRAL_BONUS_FIRST_POINTS = 50; // Bono de 50 pts válido SOLO la primera vez por referido
+const REFERRAL_BONUS_REPEAT_POINTS = 20; // Tras el primer bono de 50 pts, ambos ganan 20 pts cada uno
 const OWN_UNLOCK_TARGET = 20; // Puntos propios requeridos para desbloquear bono y publicar ficha
 const WELCOME_BONUS_POINTS = 15; // Regalo de bienvenida único al iniciar sesión por primera vez
-const FIRST_INVITE_BONUS_POINTS = 5; // +5 pts únicos la primera vez que un invitado se registra con tu enlace
+const NEW_INVITE_BONUS_POINTS = 5; // +5 pts por cada usuario NUEVO que se registre con tu enlace
 const PUBLIC_CACHE_KEY = "IMPULSA_PUBLIC_FEED_V1";
 const PUBLIC_CACHE_TTL_SEC = 25;
 const ACTIVE_PRESENCE_CACHE_KEY = "IMPULSA_ACTIVE_PRESENCE_V1";
@@ -245,19 +246,18 @@ function getCurrentDayKey() {
 
 function getDailyStatsServer() {
   const dayKey = getCurrentDayKey();
-  const propKey = "DAILY_USERS_" + dayKey;
-  let arr = [];
+  const countKey = "DAILY_COUNT_" + dayKey;
+  let count = 0;
   try {
-    const raw = PropertiesService.getScriptProperties().getProperty(propKey);
-    arr = raw ? JSON.parse(raw) : [];
+    count = Math.max(0, Number(PropertiesService.getScriptProperties().getProperty(countKey) || 0));
   } catch (e) {
-    arr = [];
+    count = 0;
   }
   return {
     day: dayKey,
-    count: arr.length,
+    count: count,
     limit: DAILY_USER_LIMIT,
-    remaining: Math.max(0, DAILY_USER_LIMIT - arr.length)
+    remaining: Math.max(0, DAILY_USER_LIMIT - count)
   };
 }
 
@@ -272,14 +272,14 @@ function checkAndRecordDailyUser(handle) {
   }
 
   const dayKey = getCurrentDayKey();
-  const propKey = "DAILY_USERS_" + dayKey;
+  const countKey = "DAILY_COUNT_" + dayKey;
   const props = PropertiesService.getScriptProperties();
 
-  // Limpia claves de días anteriores automáticamente para no acumular propiedades
+  // Limpia contadores de días anteriores
   try {
     const allProps = props.getProperties();
     for (const k in allProps) {
-      if (k.indexOf("DAILY_USERS_") === 0 && k !== propKey) {
+      if ((k.indexOf("DAILY_COUNT_") === 0 || k.indexOf("DAILY_USERS_") === 0) && k !== countKey) {
         props.deleteProperty(k);
       }
     }
@@ -287,32 +287,39 @@ function checkAndRecordDailyUser(handle) {
     // Ignorar
   }
 
-  let list = [];
+  let count = 0;
   try {
-    const raw = props.getProperty(propKey);
-    list = raw ? JSON.parse(raw) : [];
+    count = Math.max(0, Number(props.getProperty(countKey) || 0));
   } catch (e) {
-    list = [];
+    count = 0;
   }
 
-  if (list.indexOf(clean) !== -1) {
-    return { allowed: true, stats: { day: dayKey, count: list.length, limit: DAILY_USER_LIMIT, remaining: Math.max(0, DAILY_USER_LIMIT - list.length) } };
+  const seenCacheKey = "DUSR_" + dayKey + "_" + clean;
+  try {
+    if (CacheService.getScriptCache().get(seenCacheKey)) {
+      return { allowed: true, stats: { day: dayKey, count: count, limit: DAILY_USER_LIMIT, remaining: Math.max(0, DAILY_USER_LIMIT - count) } };
+    }
+  } catch (e) {
+    // Continuar
   }
-  if (list.length >= DAILY_USER_LIMIT) {
+
+  if (count >= DAILY_USER_LIMIT) {
     return {
       allowed: false,
-      stats: { day: dayKey, count: list.length, limit: DAILY_USER_LIMIT, remaining: 0 }
+      stats: { day: dayKey, count: count, limit: DAILY_USER_LIMIT, remaining: 0 }
     };
   }
-  list.push(clean);
+
+  count += 1;
   try {
-    props.setProperty(propKey, JSON.stringify(list));
+    props.setProperty(countKey, String(count));
+    CacheService.getScriptCache().put(seenCacheKey, "1", 21600);
   } catch (e) {
     // Ignorar si supera cuota
   }
   return {
     allowed: true,
-    stats: { day: dayKey, count: list.length, limit: DAILY_USER_LIMIT, remaining: Math.max(0, DAILY_USER_LIMIT - list.length) }
+    stats: { day: dayKey, count: count, limit: DAILY_USER_LIMIT, remaining: Math.max(0, DAILY_USER_LIMIT - count) }
   };
 }
 
@@ -357,7 +364,7 @@ function runMonthlyCleanupServer(forceRun) {
   });
   const deletedVerifies = purgeRowsOlderThanMonthStart(getVerifySheet(), 0, function (r) {
     const t = String(r[3] || "");
-    return t === "FOUNDER_SUB" || t === "WELCOME_LOGIN" || t === "FIRST_REF_REG" || t === "SHARE_REF_LINK";
+    return t === "FOUNDER_SUB" || t === "WELCOME_LOGIN" || t === "REF_NEW_REG" || t === "FIRST_50_REF_BONUS" || t === "FIRST_REF_REG" || t === "SHARE_REF_LINK";
   });
   const deletedRefs = purgeRowsOlderThanMonthStart(getReferralsSheet(), 7, null);
   const deletedFinishedCards = purgeRowsOlderThanMonthStart(getSheet(), 1, function (r) {
@@ -897,14 +904,26 @@ function creditWallet(handle, channelId, delta, isOwnAction) {
     const refBy = String(found.row[9] || "").trim();
     const alreadyUnlocked = String(found.row[10] || "").toLowerCase() === "si";
     if (!alreadyUnlocked && newOwn >= OWN_UNLOCK_TARGET && refBy && normalizeHandle(refBy) !== normalizeHandle(cleanH)) {
-      const lockedToRelease = Math.max(REFERRAL_BONUS_POINTS, Number(found.row[8] || 0));
-      newBalance += lockedToRelease;
-      newEarned += lockedToRelease;
+      const isFirst50 = !hasClaimedAction(refBy, "FIRST_50_REF_BONUS", "FIRST_50", "");
+      const bonusAwarded = isFirst50 ? REFERRAL_BONUS_FIRST_POINTS : REFERRAL_BONUS_REPEAT_POINTS;
+      if (isFirst50) {
+        getVerifySheet().appendRow([
+          now,
+          "@" + normalizeHandle(refBy),
+          "",
+          "FIRST_50_REF_BONUS",
+          "FIRST_50",
+          "Primer Bono 50 pts (" + cleanH + ")",
+          REFERRAL_BONUS_FIRST_POINTS
+        ]);
+      }
+      newBalance += bonusAwarded;
+      newEarned += bonusAwarded;
       found.sheet.getRange(found.rowIndex, 3).setValue(newBalance);
       found.sheet.getRange(found.rowIndex, 4).setValue(newEarned);
       found.sheet.getRange(found.rowIndex, 9).setValue(0);
       found.sheet.getRange(found.rowIndex, 11).setValue("si");
-      creditWallet(refBy, "", REFERRAL_BONUS_POINTS, false);
+      creditWallet(refBy, "", bonusAwarded, false);
       upsertReferralProgressServer(refBy, cleanH, {
         points: newOwn,
         status: "completed"
@@ -1166,6 +1185,10 @@ function getClaimedKeysForUser(handle, channelId) {
       addKey("FOUNDER_SUB");
     } else if (tipo === "WELCOME_LOGIN") {
       addKey("WELCOME_LOGIN");
+    } else if (tipo === "FIRST_50_REF_BONUS") {
+      addKey("FIRST_50_REF_BONUS");
+    } else if (tipo === "REF_NEW_REG" && target) {
+      addKey("REF_NEW_REG:" + target);
     } else if (tipo === "FIRST_REF_REG" || tipo === "SHARE_REF_LINK") {
       addKey("FIRST_REF_REG");
     }
@@ -1578,9 +1601,10 @@ function doPost(e) {
           ok: false,
           dailyLimitReached: true,
           dailyStats: dailyCheck.stats,
-          error: "Se alcanzó el límite diario de 1,000 usuarios nuevos hoy para mantener la app rápida. Vuelve mañana; los usuarios ya guardados conservan sus puntos."
+          error: "Se alcanzó el límite diario de 10,000 usuarios nuevos hoy (tope Google Cloud Console). Vuelve mañana; los usuarios ya guardados conservan sus puntos."
         });
       }
+      const isNewAccount = authChannel && authChannel.id && !hasClaimedAction(effectiveHandle, "WELCOME_LOGIN", "ACCOUNT", chId);
       let foundRow = findWalletRow(effectiveHandle, chId);
       if (!foundRow && effectiveHandle && chId) {
         const cleanH = "@" + normalizeHandle(effectiveHandle);
@@ -1592,7 +1616,7 @@ function doPost(e) {
       }
 
       const incomingRef = String(payload.referredBy || "").trim();
-      if (incomingRef && foundRow) {
+      if (incomingRef && foundRow && isNewAccount) {
         const cleanInviter = "@" + normalizeHandle(incomingRef);
         const cleanUser = "@" + normalizeHandle(effectiveHandle);
         if (
@@ -1602,18 +1626,43 @@ function doPost(e) {
           String(foundRow.row[10] || "").toLowerCase() !== "si" &&
           Number(foundRow.row[7] || 0) < OWN_UNLOCK_TARGET
         ) {
+          const inviterUsedFirst50 = hasClaimedAction(cleanInviter, "FIRST_50_REF_BONUS", "FIRST_50", "");
+          const expectedLocked = inviterUsedFirst50 ? REFERRAL_BONUS_REPEAT_POINTS : REFERRAL_BONUS_FIRST_POINTS;
           foundRow.sheet.getRange(foundRow.rowIndex, 10).setValue(cleanInviter);
-          foundRow.sheet.getRange(foundRow.rowIndex, 9).setValue(Math.max(Number(foundRow.row[8] || 0), REFERRAL_BONUS_POINTS));
+          foundRow.sheet.getRange(foundRow.rowIndex, 9).setValue(Math.max(Number(foundRow.row[8] || 0), expectedLocked));
           upsertReferralProgressServer(cleanInviter, cleanUser, { points: Number(foundRow.row[7] || 0) });
           foundRow = findWalletRow(effectiveHandle, chId);
         }
       }
 
-      let welcomeGranted = false;
-      if (authChannel && authChannel.id && !hasClaimedAction(effectiveHandle, "WELCOME_LOGIN", "ACCOUNT", chId)) {
+      // Primero acredita +5 pts al invitador por este USUARIO NUEVO antes de acreditar bienvenida, y luego +15 al nuevo usuario
+      const activeRefBy = foundRow ? String(foundRow.row[9] || "").trim() : "";
+      const cleanNewUser = "@" + normalizeHandle(effectiveHandle);
+      let newInviteGrantedToInviter = false;
+      if (
+        isNewAccount &&
+        activeRefBy &&
+        normalizeHandle(activeRefBy) !== normalizeHandle(effectiveHandle) &&
+        !hasClaimedAction(activeRefBy, "REF_NEW_REG", cleanNewUser, "")
+      ) {
         getVerifySheet().appendRow([
           new Date().toISOString(),
-          "@" + normalizeHandle(effectiveHandle),
+          "@" + normalizeHandle(activeRefBy),
+          "",
+          "REF_NEW_REG",
+          cleanNewUser,
+          "Nuevo Usuario Registrado (" + cleanNewUser + ")",
+          NEW_INVITE_BONUS_POINTS
+        ]);
+        creditWallet(activeRefBy, "", NEW_INVITE_BONUS_POINTS, true);
+        newInviteGrantedToInviter = true;
+      }
+
+      let welcomeGranted = false;
+      if (isNewAccount) {
+        getVerifySheet().appendRow([
+          new Date().toISOString(),
+          cleanNewUser,
           chId,
           "WELCOME_LOGIN",
           "ACCOUNT",
@@ -1623,30 +1672,6 @@ function doPost(e) {
         creditWallet(effectiveHandle, chId, WELCOME_BONUS_POINTS, true);
         welcomeGranted = true;
         foundRow = findWalletRow(effectiveHandle, chId);
-      }
-
-      // Apenas un usuario nuevo se registre por primera vez con enlace de referido,
-      // se acreditan +5 pts propios al invitador (una sola vez por usuario invitador).
-      // Si con esos +5 pts el invitador alcanza 20 pts, creditWallet libera +50 pts para él y +50 pts para quien lo refirió.
-      const activeRefBy = foundRow ? String(foundRow.row[9] || "").trim() : "";
-      let firstInviteGrantedToInviter = false;
-      if (
-        welcomeGranted &&
-        activeRefBy &&
-        normalizeHandle(activeRefBy) !== normalizeHandle(effectiveHandle) &&
-        !hasClaimedAction(activeRefBy, "FIRST_REF_REG", "FIRST_INVITEE", "")
-      ) {
-        getVerifySheet().appendRow([
-          new Date().toISOString(),
-          "@" + normalizeHandle(activeRefBy),
-          "",
-          "FIRST_REF_REG",
-          "FIRST_INVITEE",
-          "Primer Invitado Nuevo (" + "@" + normalizeHandle(effectiveHandle) + ")",
-          FIRST_INVITE_BONUS_POINTS
-        ]);
-        creditWallet(activeRefBy, "", FIRST_INVITE_BONUS_POINTS, true);
-        firstInviteGrantedToInviter = true;
       }
 
       const hasWallet = Boolean(foundRow);
@@ -1660,7 +1685,7 @@ function doPost(e) {
       const hasPaidPackage = hasPaidPackageServer(effectiveHandle) || hasVip200;
       const subVerified = isFounderSubRecorded(effectiveHandle, chId);
       const welcomeBonusClaimed = hasClaimedAction(effectiveHandle, "WELCOME_LOGIN", "ACCOUNT", chId);
-      const firstInviteBonusClaimed = hasClaimedAction(effectiveHandle, "FIRST_REF_REG", "FIRST_INVITEE", chId);
+      const first50ReferralClaimed = hasClaimedAction(effectiveHandle, "FIRST_50_REF_BONUS", "FIRST_50", "");
       const claimedKeys = getClaimedKeysForUser(effectiveHandle, chId);
       const partnerRecord = getPartnerRowObj(effectiveHandle);
       const partnerReferrals = partnerRecord ? getPartnerReferralsServer(effectiveHandle) : [];
@@ -1676,7 +1701,8 @@ function doPost(e) {
         bonusUnlocked: bonusUnlocked,
         welcomeGranted: welcomeGranted,
         welcomeBonusClaimed: welcomeBonusClaimed,
-        firstInviteBonusClaimed: firstInviteBonusClaimed,
+        first50ReferralClaimed: first50ReferralClaimed,
+        newInviteGrantedToInviter: newInviteGrantedToInviter,
         hasVip200: hasVip200,
         hasPaidPackage: hasPaidPackage,
         founderSubVerified: subVerified,
@@ -1684,7 +1710,8 @@ function doPost(e) {
         partnerRecord: partnerRecord,
         partnerReferrals: partnerReferrals,
         partnerPayouts: partnerPayouts,
-        affiliateStats: getAffiliateStatsServer()
+        affiliateStats: getAffiliateStatsServer(),
+        dailyStats: getDailyStatsServer()
       });
     }
 
@@ -2201,19 +2228,26 @@ function doPost(e) {
       const cleanInvited = "@" + normalizeHandle(invited);
       if (cleanInviter !== cleanInvited) {
         const wFound = findWalletRow(cleanInvited, "");
-        const nowIso = new Date().toISOString();
-        if (!wFound) {
-          getWalletSheet().appendRow([cleanInvited, "", 0, 0, 0, nowIso, "no", 0, REFERRAL_BONUS_POINTS, cleanInviter, "no"]);
-        } else if (
-          !String(wFound.row[9] || "").trim() &&
-          String(wFound.row[10] || "").toLowerCase() !== "si" &&
-          Number(wFound.row[7] || 0) < OWN_UNLOCK_TARGET
-        ) {
-          wFound.sheet.getRange(wFound.rowIndex, 10).setValue(cleanInviter);
-          wFound.sheet.getRange(wFound.rowIndex, 9).setValue(Math.max(Number(wFound.row[8] || 0), REFERRAL_BONUS_POINTS));
+        const isAlreadyRegisteredUser = Boolean(
+          hasClaimedAction(cleanInvited, "WELCOME_LOGIN", "ACCOUNT", "") ||
+          (wFound && Number(wFound.row[7] || 0) > 0)
+        );
+        if (!isAlreadyRegisteredUser) {
+          const nowIso = new Date().toISOString();
+          const inviterUsedFirst50 = hasClaimedAction(cleanInviter, "FIRST_50_REF_BONUS", "FIRST_50", "");
+          const expectedLocked = inviterUsedFirst50 ? REFERRAL_BONUS_REPEAT_POINTS : REFERRAL_BONUS_FIRST_POINTS;
+          if (!wFound) {
+            getWalletSheet().appendRow([cleanInvited, "", 0, 0, 0, nowIso, "no", 0, expectedLocked, cleanInviter, "no", "no"]);
+          } else if (
+            !String(wFound.row[9] || "").trim() &&
+            String(wFound.row[10] || "").toLowerCase() !== "si"
+          ) {
+            wFound.sheet.getRange(wFound.rowIndex, 10).setValue(cleanInviter);
+            wFound.sheet.getRange(wFound.rowIndex, 9).setValue(Math.max(Number(wFound.row[8] || 0), expectedLocked));
+          }
+          const ownPtsNow = wFound ? Number(wFound.row[7] || 0) : 0;
+          upsertReferralProgressServer(cleanInviter, cleanInvited, { points: ownPtsNow });
         }
-        const ownPtsNow = wFound ? Number(wFound.row[7] || 0) : 0;
-        upsertReferralProgressServer(cleanInviter, cleanInvited, { points: ownPtsNow });
       }
       return jsonResponse({ ok: true });
     }

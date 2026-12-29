@@ -27,11 +27,14 @@
     "payoutCycleDays": 7,
     "inactivityDays": 30,
     "lockedBonusPoints": 50,
+    "repeatReferralBonusPoints": 20,
     "unlockRequirementOwnPoints": 20
   },
   "pointEconomy": {
     "welcomeBonus": 15,
-    "firstInviteRegBonus": 5,
+    "newInviteRegBonus": 5,
+    "firstReferralBonus": 50,
+    "repeatReferralBonus": 20,
     "viewCost": 2,
     "likeCost": 3,
     "commentCost": 5,
@@ -40,7 +43,7 @@
     "creatorViewReward": 4,
     "creatorCommentReward": 6,
     "creatorLikeReward": 4,
-    "referralReward": 50
+    "referralReward": 20
   },
   "founder": null,
   "creators": []
