@@ -1119,17 +1119,51 @@ function getFounderChannelId(accessToken) {
   return resolved;
 }
 
-function isFounderSubRecorded(handle) {
+function isFounderSubRecorded(handle, channelId) {
   const clean = normalizeHandle(handle);
-  if (!clean) return false;
+  if (!clean && !channelId) return false;
   const vSheet = getVerifySheet();
   const rows = vSheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
-    if (normalizeHandle(rows[i][1]) === clean && String(rows[i][3]) === "FOUNDER_SUB") {
+    const matchUser = (clean && normalizeHandle(rows[i][1]) === clean) || (channelId && String(rows[i][2] || "") === String(channelId));
+    if (matchUser && String(rows[i][3]) === "FOUNDER_SUB") {
       return true;
     }
   }
   return false;
+}
+
+function getClaimedKeysForUser(handle, channelId) {
+  const clean = normalizeHandle(handle);
+  if (!clean && !channelId) return [];
+  const todayPrefix = getCurrentDayKey();
+  const vSheet = getVerifySheet();
+  const rows = vSheet.getDataRange().getValues();
+  const seen = {};
+  const list = [];
+  const addKey = function (k) {
+    if (k && !seen[k]) {
+      seen[k] = true;
+      list.push(k);
+    }
+  };
+  for (let i = 1; i < rows.length; i++) {
+    const matchUser = (clean && normalizeHandle(rows[i][1]) === clean) || (channelId && String(rows[i][2] || "") === String(channelId));
+    if (!matchUser) continue;
+    const tipo = String(rows[i][3] || "");
+    const target = String(rows[i][4] || "").trim();
+    const ts = String(rows[i][0] || "");
+    if (tipo === "VIEW" && ts.indexOf(todayPrefix) === 0 && target) {
+      addKey(target);
+    } else if (tipo === "COMMENT" && target) {
+      addKey("COMMENT:" + target);
+    } else if (tipo === "LIKE" && target) {
+      addKey("LIKE:" + target);
+    } else if (tipo === "FOUNDER_SUB") {
+      addKey("FOUNDER_SUB");
+    }
+  }
+  return list;
 }
 
 function hasClaimedAction(handle, tipo, targetId) {
@@ -1536,28 +1570,42 @@ function doPost(e) {
           error: "Se alcanzó el límite diario de 1,000 usuarios nuevos hoy para mantener la app rápida. Vuelve mañana; los usuarios ya guardados conservan sus puntos."
         });
       }
-      const hasWallet = Boolean(findWalletRow(effectiveHandle, chId));
-      const foundRow = findWalletRow(effectiveHandle, chId);
+      let foundRow = findWalletRow(effectiveHandle, chId);
+      if (!foundRow && effectiveHandle && chId) {
+        const cleanH = "@" + normalizeHandle(effectiveHandle);
+        const nowIso = new Date().toISOString();
+        getWalletSheet().appendRow([cleanH, chId, 0, 0, 0, nowIso, "no", 0, 0, "", "no", "no"]);
+        foundRow = findWalletRow(cleanH, chId);
+      } else if (foundRow && chId && !foundRow.row[1]) {
+        foundRow.sheet.getRange(foundRow.rowIndex, 2).setValue(String(chId));
+      }
+      const hasWallet = Boolean(foundRow);
       const balance = foundRow ? Number(foundRow.row[2] || 0) : 0;
+      const totalSpent = foundRow ? Number(foundRow.row[4] || 0) : 0;
       const ownEarnedPoints = foundRow ? Number(foundRow.row[7] || foundRow.row[3] || 0) : 0;
       const lockedPoints = foundRow ? Number(foundRow.row[8] || 0) : 0;
+      const referredBy = foundRow ? String(foundRow.row[9] || "").trim() : "";
       const bonusUnlocked = foundRow ? String(foundRow.row[10] || "").toLowerCase() === "si" : false;
       const hasVip200 = hasVip200Flag(effectiveHandle, chId);
       const hasPaidPackage = hasPaidPackageServer(effectiveHandle) || hasVip200;
-      const subVerified = isFounderSubRecorded(effectiveHandle);
+      const subVerified = isFounderSubRecorded(effectiveHandle, chId);
+      const claimedKeys = getClaimedKeysForUser(effectiveHandle, chId);
       const partnerRecord = getPartnerRowObj(effectiveHandle);
       const partnerReferrals = partnerRecord ? getPartnerReferralsServer(effectiveHandle) : [];
       const partnerPayouts = partnerRecord ? getAffiliatePayoutsServer(effectiveHandle) : [];
       return jsonResponse({
         ok: true,
         balance: balance,
+        totalSpent: totalSpent,
         hasWallet: hasWallet,
         ownEarnedPoints: ownEarnedPoints,
         lockedPoints: lockedPoints,
+        referredBy: referredBy,
         bonusUnlocked: bonusUnlocked,
         hasVip200: hasVip200,
         hasPaidPackage: hasPaidPackage,
         founderSubVerified: subVerified,
+        claimedKeys: claimedKeys,
         partnerRecord: partnerRecord,
         partnerReferrals: partnerReferrals,
         partnerPayouts: partnerPayouts,

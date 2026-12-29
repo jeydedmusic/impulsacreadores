@@ -487,6 +487,7 @@ function createEmptyWallet() {
     ownEarnedPoints: 0,
     referralBonusUnlocked: false,
     referredBy: "",
+    founderSubVerified: false,
     hasVip200: false,
     supportedIdsToday: [],
     redemptions: [],
@@ -500,6 +501,7 @@ function sanitizeWallet(parsed) {
     ownEarnedPoints: Math.max(0, Number(parsed?.ownEarnedPoints || 0)),
     referralBonusUnlocked: Boolean(parsed?.referralBonusUnlocked),
     referredBy: String(parsed?.referredBy || ""),
+    founderSubVerified: Boolean(parsed?.founderSubVerified),
     hasVip200: Boolean(parsed?.hasVip200),
     hasPaidPackage: Boolean(parsed?.hasPaidPackage || parsed?.hasVip200),
     supportedIdsToday: Array.isArray(parsed?.supportedIdsToday) ? parsed.supportedIdsToday : [],
@@ -555,10 +557,12 @@ function switchWalletToHandle(handle) {
   if (savedForNext) {
     const restored = sanitizeWallet(savedForNext);
     localStorage.setItem(WALLET_KEY, JSON.stringify(restored));
+    saveFounderSubState({ verified: Boolean(restored.founderSubVerified), handle: formatHandle(nextKey), method: "Perfil guardado" });
     return restored;
   }
   const fresh = prevKey && prevKey !== nextKey ? createEmptyWallet() : current;
   saveWallet(fresh, nextKey);
+  saveFounderSubState({ verified: Boolean(fresh.founderSubVerified), handle: formatHandle(nextKey), method: "" });
   return fresh;
 }
 
@@ -1268,12 +1272,20 @@ async function init() {
   }, 12000);
 
   document.addEventListener("visibilitychange", () => {
+    saveWallet(loadWallet());
     if (document.visibilityState === "visible") {
       pingActivePresence();
       if (state.activeView === "partner" && isPartnerUser()) {
         const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
         if (h && state.creatorsApiUrl && state.apiAvailable) syncWalletFromServer(h, state.oauthToken || "");
       }
+    }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    saveWallet(loadWallet());
+    if (state.ytUser && state.ytUser.handle) {
+      saveYtProfile(state.ytUser);
     }
   });
 }
@@ -1408,7 +1420,7 @@ async function syncWalletFromServer(handle, accessToken) {
   if (res && res.ok) {
     const wallet = loadWallet();
     if (typeof res.balance === "number") {
-      if (res.hasWallet && (res.balance > 0 || wallet.points === 0 || wallet.redemptions.length > 0)) {
+      if (res.hasWallet && (res.balance > 0 || Number(res.totalSpent || 0) > 0 || wallet.points === 0)) {
         wallet.points = Math.max(0, res.balance);
       } else if (res.balance > wallet.points) {
         wallet.points = res.balance;
@@ -1416,8 +1428,11 @@ async function syncWalletFromServer(handle, accessToken) {
       if (typeof res.ownEarnedPoints === "number" && res.ownEarnedPoints > wallet.ownEarnedPoints) {
         wallet.ownEarnedPoints = res.ownEarnedPoints;
       }
+      if (res.referredBy && !wallet.referredBy) {
+        wallet.referredBy = res.referredBy;
+      }
       if (typeof res.lockedPoints === "number" && !wallet.referralBonusUnlocked) {
-        wallet.lockedPoints = res.lockedPoints;
+        wallet.lockedPoints = Math.max(wallet.lockedPoints, res.lockedPoints);
       }
       if (res.bonusUnlocked) {
         wallet.referralBonusUnlocked = true;
@@ -1425,6 +1440,14 @@ async function syncWalletFromServer(handle, accessToken) {
       }
       if (res.hasVip200) wallet.hasVip200 = true;
       if (res.hasPaidPackage) wallet.hasPaidPackage = true;
+      if (res.founderSubVerified) {
+        wallet.founderSubVerified = true;
+        saveFounderSubState({ verified: true, handle: formatHandle(handle), method: "Google Sheets" });
+      }
+      if (Array.isArray(res.claimedKeys) && res.claimedKeys.length > 0) {
+        const mergedSet = new Set([...(wallet.supportedIdsToday || []), ...res.claimedKeys]);
+        wallet.supportedIdsToday = Array.from(mergedSet);
+      }
       saveWallet(wallet, handle);
     }
     if (res.partnerRecord) {
@@ -1450,10 +1473,13 @@ async function syncWalletFromServer(handle, accessToken) {
     if (res.dailyStats) state.dailyStats = res.dailyStats;
     if (typeof res.activeUsers === "number") state.activeUsersCount = Math.max(1, res.activeUsers);
     renderWalletAndStats();
+    renderCreators();
     renderMyChannelPanel();
+    updateOwnPointsGateUi();
     updateRoleTabsUi();
     renderPartnerSection();
     renderAdminSection();
+    if (state.activeVideoCreator) syncVideoActionButtonsState(state.activeVideoCreator);
   }
 }
 
@@ -1614,12 +1640,16 @@ async function connectYouTubeAccount(opts = {}) {
 
 function disconnectYouTubeAccount() {
   const prevHandle = getActiveIdentityHandle();
+  let savedPts = 0;
   if (prevHandle) {
-    saveWallet(loadWallet(), prevHandle);
+    const currentW = loadWallet();
+    savedPts = Number(currentW.points || 0);
+    saveWallet(currentW, prevHandle);
   }
   state.oauthToken = "";
   state.ytUser = null;
   saveYtProfile(null);
+  saveFounderSubState({ verified: false, handle: "", method: "" });
   localStorage.removeItem(USER_HANDLE_KEY);
   localStorage.setItem(WALLET_KEY, JSON.stringify(createEmptyWallet()));
   if (els.myHandleInput) {
@@ -1635,7 +1665,11 @@ function disconnectYouTubeAccount() {
   renderMyChannelPanel();
   renderPartnerSection();
   renderAdminSection();
-  showToast("Sesión desconectada. Tus puntos quedaron guardados.");
+  showToast(
+    prevHandle
+      ? `Sesión cerrada. Tus ${savedPts} pts y progreso de ${formatHandle(prevHandle)} quedaron guardados para cuando vuelvas a entrar.`
+      : "Sesión desconectada. Tus puntos quedaron guardados."
+  );
 }
 
 function getPresenceSessionId() {
@@ -2846,6 +2880,9 @@ async function runModalFounderSubVerification() {
     return;
   }
 
+  const walletForSub = loadWallet();
+  walletForSub.founderSubVerified = true;
+  saveWallet(walletForSub, effectiveHandle);
   saveFounderSubState({ verified: true, handle: effectiveHandle, method: res.method || "YouTube API" });
   if (els.btnVerifySubAction) {
     els.btnVerifySubAction.disabled = true;
