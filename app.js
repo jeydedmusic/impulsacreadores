@@ -1213,6 +1213,7 @@ function applyOneTimeLocalResetIfNeeded() {
 
 async function init() {
   applyOneTimeLocalResetIfNeeded();
+  loadGoogleOAuthScript().catch(() => {});
   const savedProfile = loadSavedYtProfile();
   if (savedProfile && savedProfile.handle) {
     state.ytUser = savedProfile;
@@ -2309,47 +2310,99 @@ function loadGoogleOAuthScript() {
   if (window.google && window.google.accounts && window.google.accounts.oauth2) {
     return Promise.resolve(window.google.accounts.oauth2);
   }
-  return new Promise((resolve, reject) => {
+  if (state.gsiLoadPromise) return state.gsiLoadPromise;
+  state.gsiLoadPromise = new Promise((resolve, reject) => {
+    const existingTag = document.querySelector('script[src^="https://accounts.google.com/gsi/client"]');
+    if (existingTag) {
+      const started = Date.now();
+      const poll = () => {
+        if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+          resolve(window.google.accounts.oauth2);
+          return;
+        }
+        if (Date.now() - started > 8000) {
+          state.gsiLoadPromise = null;
+          reject(new Error("Tiempo de espera agotado cargando Google Identity Services."));
+          return;
+        }
+        setTimeout(poll, 80);
+      };
+      poll();
+      return;
+    }
     const tag = document.createElement("script");
     tag.src = "https://accounts.google.com/gsi/client";
+    tag.async = true;
+    tag.defer = true;
     tag.onload = () => resolve(window.google.accounts.oauth2);
-    tag.onerror = () => reject(new Error("No se pudo cargar Google Identity Services"));
+    tag.onerror = () => {
+      state.gsiLoadPromise = null;
+      reject(new Error("No se pudo cargar Google Identity Services (revisa tu bloqueador o conexión)."));
+    };
     document.head.appendChild(tag);
   });
+  return state.gsiLoadPromise;
 }
 
-async function requestYouTubeOAuthToken(forceSelect = false) {
-  if (!forceSelect && state.oauthToken) return state.oauthToken;
+function requestYouTubeOAuthToken(forceSelect = false) {
+  if (!forceSelect && state.oauthToken) return Promise.resolve(state.oauthToken);
   if (forceSelect) state.oauthToken = "";
   if (!state.googleClientId) {
-    throw new Error("Falta configurar googleClientId en creators.json.");
+    return Promise.reject(new Error("Falta configurar googleClientId en creators.json."));
   }
-  const oauth2 = await loadGoogleOAuthScript();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const client = oauth2.initTokenClient({
-      client_id: state.googleClientId,
-      scope: "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/userinfo.email",
-      callback: (resp) => {
-        if (settled) return;
-        settled = true;
-        if (resp && resp.access_token) {
-          state.oauthToken = resp.access_token;
-          resolve(resp.access_token);
-        } else {
+
+  const runTokenPopup = (oauth2) =>
+    new Promise((resolve, reject) => {
+      let settled = false;
+      const client = oauth2.initTokenClient({
+        client_id: state.googleClientId,
+        scope: "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/userinfo.email",
+        callback: (resp) => {
+          if (settled) return;
+          settled = true;
+          if (resp && resp.access_token) {
+            state.oauthToken = resp.access_token;
+            resolve(resp.access_token);
+          } else {
+            state.oauthToken = "";
+            reject(new Error("No se otorgó permiso de lectura en YouTube."));
+          }
+        },
+        error_callback: (err) => {
+          if (settled) return;
+          settled = true;
           state.oauthToken = "";
-          reject(new Error("No se otorgó permiso de lectura en YouTube."));
-        }
-      },
-      error_callback: () => {
-        if (settled) return;
-        settled = true;
-        state.oauthToken = "";
-        reject(new Error("Selección de cuenta cancelada o bloqueada por el navegador."));
-      },
+          const errType = String(err?.type || "");
+          if (errType === "popup_failed_to_open") {
+            reject(
+              new Error(
+                `Tu navegador o bloqueador impidió abrir la ventana de Google en ${window.location.host}. Permite ventanas emergentes (popups) e inténtalo de nuevo.`
+              )
+            );
+          } else if (errType === "popup_closed") {
+            reject(
+              new Error(
+                `Ventana de Google cerrada antes de finalizar. Si Google mostró error de origen o acceso bloqueado, agrega ${window.location.origin} en Orígenes autorizados de Google Cloud Console.`
+              )
+            );
+          } else {
+            reject(
+              new Error(
+                `No se pudo completar el inicio con Google (${errType || "cancelado"}). Verifica que ${window.location.origin} esté autorizado.`
+              )
+            );
+          }
+        },
+      });
+      // En móviles/Chrome la apertura del popup debe ejecutarse inmediatamente dentro del evento de clic
+      client.requestAccessToken({ prompt: forceSelect ? "select_account" : "" });
     });
-    client.requestAccessToken({ prompt: forceSelect ? "select_account" : "" });
-  });
+
+  const readyOauth2 = window.google && window.google.accounts && window.google.accounts.oauth2;
+  if (readyOauth2) {
+    return runTokenPopup(readyOauth2);
+  }
+  return loadGoogleOAuthScript().then((oauth2) => runTokenPopup(oauth2));
 }
 
 function stopWatchTimer() {

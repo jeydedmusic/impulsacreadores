@@ -9,11 +9,12 @@
   <meta property="og:type" content="website" />
   <meta property="og:title" content="ImpulsaCreadores — Crece en YouTube y TikTok con Apoyo Real" />
   <meta property="og:description" content="Red de apoyo 100% orgánica entre creadores. Inicia con YouTube, gana puntos interactuando y canjéalos por crecimiento en YouTube o vistas reales en TikTok (15s)." />
-  <meta property="og:url" content="https://impulsacreadores.netlify.app/" />
-  <link rel="canonical" href="https://impulsacreadores.netlify.app/" />
+  <meta property="og:url" content="https://impulsacreadores.vercel.app/" />
+  <link rel="canonical" href="https://impulsacreadores.vercel.app/" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <div id="referralBanner" class="ref-banner hidden" role="status">
@@ -600,7 +601,7 @@
             </details>
             <details class="faq-item">
               <summary>¿Por qué Google muestra "Google no ha verificado esta aplicación" al conectar mi correo?</summary>
-              <p>Es una pantalla estándar de Google cuando una app nueva solicita el permiso de solo lectura de YouTube (<code>youtube.readonly</code>) mientras Google finaliza su revisión oficial de OAuth. Nuestra web opera 100% bajo <strong>HTTPS</strong>, no guarda contraseñas ni publica nada sin tu consentimiento. Si deseas continuar, pulsa <strong>Configuración avanzada → Ir a impulsacreadores.netlify.app</strong>, y puedes revocar permisos en cualquier momento en <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer" class="footer-link">myaccount.google.com/permissions</a>.</p>
+              <p>Es una pantalla estándar de Google cuando una app nueva solicita el permiso de solo lectura de YouTube (<code>youtube.readonly</code>) mientras Google finaliza su revisión oficial de OAuth. Nuestra web opera 100% bajo <strong>HTTPS</strong>, no guarda contraseñas ni publica nada sin tu consentimiento. Si deseas continuar, pulsa <strong>Configuración avanzada → Ir a ImpulsaCreadores</strong>, y puedes revocar permisos en cualquier momento en <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer" class="footer-link">myaccount.google.com/permissions</a>.</p>
             </details>
             <details class="faq-item">
               <summary>¿Cómo funciona la validación automática de pagos USDT (Red BEP-20)?</summary>
@@ -820,11 +821,12 @@
               <summary style="cursor:pointer;font-weight:700;font-size:0.95rem;">🛡️ Cómo quitar definitivamente la alerta "Google no ha verificado esta aplicación / inseguro"</summary>
               <div class="muted" style="margin-top:0.75rem;display:grid;gap:0.45rem;font-size:0.84rem;line-height:1.5;">
                 <p style="margin:0;">Esa alerta aparece desde los servidores de Google porque el permiso <code>youtube.readonly</code> es un alcance sensible que requiere verificación en <strong>Google Cloud Console</strong> (no depende del HTML):</p>
-                <div><strong>1. Verifica enlaces legales en Pantalla de Consentimiento OAuth:</strong></div>
-                <div>• Inicio de la app: <code>https://impulsacreadores.netlify.app/</code></div>
-                <div>• Política de Privacidad: <code>https://impulsacreadores.netlify.app/privacidad.html</code></div>
-                <div>• Condiciones del Servicio: <code>https://impulsacreadores.netlify.app/terminos.html</code></div>
-                <div>• Dominio autorizado: <code>impulsacreadores.netlify.app</code></div>
+                <div><strong>1. Verifica orígenes y enlaces legales en Google Cloud Console:</strong></div>
+                <div>• Orígenes autorizados de JavaScript (en <em>Credenciales → ID de cliente OAuth</em>): <code>https://impulsacreadores.vercel.app</code> (y si usas Netlify: <code>https://impulsacreadores.netlify.app</code>)</div>
+                <div>• Inicio de la app: <code>https://impulsacreadores.vercel.app/</code></div>
+                <div>• Política de Privacidad: <code>https://impulsacreadores.vercel.app/privacidad.html</code></div>
+                <div>• Condiciones del Servicio: <code>https://impulsacreadores.vercel.app/terminos.html</code></div>
+                <div>• Dominios autorizados: <code>vercel.app</code> / <code>impulsacreadores.vercel.app</code> (o <code>netlify.app</code>)</div>
                 <div><strong>2. Para eliminar la alerta a todo el público:</strong> dentro de <em>Google Cloud Console → APIs y servicios → Pantalla de consentimiento de OAuth</em>, pulsa <strong>Preparar para verificación / Enviar a verificación</strong> para el alcance <code>youtube.readonly</code>. Una vez aprobado por Google, la advertencia desaparece para todos los correos.</div>
               </div>
             </details>
@@ -875,11 +877,12 @@
               <summary style="cursor:pointer;font-weight:700;font-size:0.95rem;">🛡️ Cómo quitar definitivamente la alerta "Google no ha verificado esta aplicación / inseguro"</summary>
               <div class="muted" style="margin-top:0.75rem;display:grid;gap:0.45rem;font-size:0.84rem;line-height:1.5;">
                 <p style="margin:0;">Esa alerta aparece desde los servidores de Google porque el permiso <code>youtube.readonly</code> es un alcance sensible que requiere verificación en <strong>Google Cloud Console</strong> (no depende del HTML):</p>
-                <div><strong>1. Verifica enlaces legales en Pantalla de Consentimiento OAuth:</strong></div>
-                <div>• Inicio de la app: <code>https://impulsacreadores.netlify.app/</code></div>
-                <div>• Política de Privacidad: <code>https://impulsacreadores.netlify.app/privacidad.html</code></div>
-                <div>• Condiciones del Servicio: <code>https://impulsacreadores.netlify.app/terminos.html</code></div>
-                <div>• Dominio autorizado: <code>impulsacreadores.netlify.app</code></div>
+                <div><strong>1. Verifica orígenes y enlaces legales en Google Cloud Console:</strong></div>
+                <div>• Orígenes autorizados de JavaScript (en <em>Credenciales → ID de cliente OAuth</em>): <code>https://impulsacreadores.vercel.app</code> (y si usas Netlify: <code>https://impulsacreadores.netlify.app</code>)</div>
+                <div>• Inicio de la app: <code>https://impulsacreadores.vercel.app/</code></div>
+                <div>• Política de Privacidad: <code>https://impulsacreadores.vercel.app/privacidad.html</code></div>
+                <div>• Condiciones del Servicio: <code>https://impulsacreadores.vercel.app/terminos.html</code></div>
+                <div>• Dominios autorizados: <code>vercel.app</code> / <code>impulsacreadores.vercel.app</code> (o <code>netlify.app</code>)</div>
                 <div><strong>2. Para eliminar la alerta a todo el público:</strong> dentro de <em>Google Cloud Console → APIs y servicios → Pantalla de consentimiento de OAuth</em>, pulsa <strong>Preparar para verificación / Enviar a verificación</strong> para el alcance <code>youtube.readonly</code>. Una vez aprobado por Google, la advertencia desaparece para todos los correos.</div>
               </div>
             </details>
@@ -911,11 +914,12 @@
               <summary style="cursor:pointer;font-weight:700;font-size:0.95rem;">🛡️ Cómo quitar definitivamente la alerta "Google no ha verificado esta aplicación / inseguro"</summary>
               <div class="muted" style="margin-top:0.75rem;display:grid;gap:0.45rem;font-size:0.84rem;line-height:1.5;">
                 <p style="margin:0;">Esa alerta aparece desde los servidores de Google porque el permiso <code>youtube.readonly</code> es un alcance sensible que requiere verificación en <strong>Google Cloud Console</strong> (no depende del HTML):</p>
-                <div><strong>1. Verifica enlaces legales en Pantalla de Consentimiento OAuth:</strong></div>
-                <div>• Inicio de la app: <code>https://impulsacreadores.netlify.app/</code></div>
-                <div>• Política de Privacidad: <code>https://impulsacreadores.netlify.app/privacidad.html</code></div>
-                <div>• Condiciones del Servicio: <code>https://impulsacreadores.netlify.app/terminos.html</code></div>
-                <div>• Dominio autorizado: <code>impulsacreadores.netlify.app</code></div>
+                <div><strong>1. Verifica orígenes y enlaces legales en Google Cloud Console:</strong></div>
+                <div>• Orígenes autorizados de JavaScript (en <em>Credenciales → ID de cliente OAuth</em>): <code>https://impulsacreadores.vercel.app</code> (y si usas Netlify: <code>https://impulsacreadores.netlify.app</code>)</div>
+                <div>• Inicio de la app: <code>https://impulsacreadores.vercel.app/</code></div>
+                <div>• Política de Privacidad: <code>https://impulsacreadores.vercel.app/privacidad.html</code></div>
+                <div>• Condiciones del Servicio: <code>https://impulsacreadores.vercel.app/terminos.html</code></div>
+                <div>• Dominios autorizados: <code>vercel.app</code> / <code>impulsacreadores.vercel.app</code> (o <code>netlify.app</code>)</div>
                 <div><strong>2. Para eliminar la alerta a todo el público:</strong> dentro de <em>Google Cloud Console → APIs y servicios → Pantalla de consentimiento de OAuth</em>, pulsa <strong>Preparar para verificación / Enviar a verificación</strong> para el alcance <code>youtube.readonly</code>. Una vez aprobado por Google, la advertencia desaparece para todos los correos.</div>
               </div>
             </details>
@@ -957,11 +961,12 @@
               <summary style="cursor:pointer;font-weight:700;font-size:0.95rem;">🛡️ Cómo quitar definitivamente la alerta "Google no ha verificado esta aplicación / inseguro"</summary>
               <div class="muted" style="margin-top:0.75rem;display:grid;gap:0.45rem;font-size:0.84rem;line-height:1.5;">
                 <p style="margin:0;">Esa alerta aparece desde los servidores de Google porque el permiso <code>youtube.readonly</code> es un alcance sensible que requiere verificación en <strong>Google Cloud Console</strong> (no depende del HTML):</p>
-                <div><strong>1. Verifica enlaces legales en Pantalla de Consentimiento OAuth:</strong></div>
-                <div>• Inicio de la app: <code>https://impulsacreadores.netlify.app/</code></div>
-                <div>• Política de Privacidad: <code>https://impulsacreadores.netlify.app/privacidad.html</code></div>
-                <div>• Condiciones del Servicio: <code>https://impulsacreadores.netlify.app/terminos.html</code></div>
-                <div>• Dominio autorizado: <code>impulsacreadores.netlify.app</code></div>
+                <div><strong>1. Verifica orígenes y enlaces legales en Google Cloud Console:</strong></div>
+                <div>• Orígenes autorizados de JavaScript (en <em>Credenciales → ID de cliente OAuth</em>): <code>https://impulsacreadores.vercel.app</code> (y si usas Netlify: <code>https://impulsacreadores.netlify.app</code>)</div>
+                <div>• Inicio de la app: <code>https://impulsacreadores.vercel.app/</code></div>
+                <div>• Política de Privacidad: <code>https://impulsacreadores.vercel.app/privacidad.html</code></div>
+                <div>• Condiciones del Servicio: <code>https://impulsacreadores.vercel.app/terminos.html</code></div>
+                <div>• Dominios autorizados: <code>vercel.app</code> / <code>impulsacreadores.vercel.app</code> (o <code>netlify.app</code>)</div>
                 <div><strong>2. Para eliminar la alerta a todo el público:</strong> dentro de <em>Google Cloud Console → APIs y servicios → Pantalla de consentimiento de OAuth</em>, pulsa <strong>Preparar para verificación / Enviar a verificación</strong> para el alcance <code>youtube.readonly</code>. Una vez aprobado por Google, la advertencia desaparece para todos los correos.</div>
               </div>
             </details>
