@@ -1604,25 +1604,32 @@ function doPost(e) {
           error: "Se alcanzó el límite diario de 10,000 usuarios nuevos hoy (tope Google Cloud Console). Vuelve mañana; los usuarios ya guardados conservan sus puntos."
         });
       }
-      const isNewAccount = authChannel && authChannel.id && !hasClaimedAction(effectiveHandle, "WELCOME_LOGIN", "ACCOUNT", chId);
       let foundRow = findWalletRow(effectiveHandle, chId);
+      const isNewAccount = Boolean(
+        authChannel &&
+        authChannel.id &&
+        !hasClaimedAction(effectiveHandle, "WELCOME_LOGIN", "ACCOUNT", chId) &&
+        (!foundRow || (Number(foundRow.row[3] || 0) === 0 && Number(foundRow.row[7] || 0) === 0))
+      );
       if (!foundRow && effectiveHandle && chId) {
         const cleanH = "@" + normalizeHandle(effectiveHandle);
         const nowIso = new Date().toISOString();
         getWalletSheet().appendRow([cleanH, chId, 0, 0, 0, nowIso, "no", 0, 0, "", "no", "no"]);
+        SpreadsheetApp.flush();
         foundRow = findWalletRow(cleanH, chId);
       } else if (foundRow && chId && !foundRow.row[1]) {
         foundRow.sheet.getRange(foundRow.rowIndex, 2).setValue(String(chId));
       }
 
       const incomingRef = String(payload.referredBy || "").trim();
+      let resolvedRefBy = foundRow ? String(foundRow.row[9] || "").trim() : "";
       if (incomingRef && foundRow && isNewAccount) {
         const cleanInviter = "@" + normalizeHandle(incomingRef);
         const cleanUser = "@" + normalizeHandle(effectiveHandle);
         if (
           cleanInviter !== "@" &&
           cleanInviter !== cleanUser &&
-          !String(foundRow.row[9] || "").trim() &&
+          !resolvedRefBy &&
           String(foundRow.row[10] || "").toLowerCase() !== "si" &&
           Number(foundRow.row[7] || 0) < OWN_UNLOCK_TARGET
         ) {
@@ -1630,13 +1637,15 @@ function doPost(e) {
           const expectedLocked = inviterUsedFirst50 ? REFERRAL_BONUS_REPEAT_POINTS : REFERRAL_BONUS_FIRST_POINTS;
           foundRow.sheet.getRange(foundRow.rowIndex, 10).setValue(cleanInviter);
           foundRow.sheet.getRange(foundRow.rowIndex, 9).setValue(Math.max(Number(foundRow.row[8] || 0), expectedLocked));
+          SpreadsheetApp.flush();
+          resolvedRefBy = cleanInviter;
           upsertReferralProgressServer(cleanInviter, cleanUser, { points: Number(foundRow.row[7] || 0) });
           foundRow = findWalletRow(effectiveHandle, chId);
         }
       }
 
       // Primero acredita +5 pts al invitador por este USUARIO NUEVO antes de acreditar bienvenida, y luego +15 al nuevo usuario
-      const activeRefBy = foundRow ? String(foundRow.row[9] || "").trim() : "";
+      const activeRefBy = resolvedRefBy || (foundRow ? String(foundRow.row[9] || "").trim() : "");
       const cleanNewUser = "@" + normalizeHandle(effectiveHandle);
       let newInviteGrantedToInviter = false;
       if (

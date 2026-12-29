@@ -11,6 +11,7 @@ const AFFILIATES_LOCAL_KEY = "impulsacreadores_affiliates_v2";
 const AFFILIATE_CONFIG_KEY = "impulsacreadores_affiliate_cfg_v2";
 const REFERRALS_LOCAL_KEY = "impulsacreadores_referrals_v1";
 const AFFILIATE_PAYOUTS_LOCAL_KEY = "impulsacreadores_aff_payouts_v1";
+const PENDING_REFERRAL_KEY = "impulsacreadores_pending_ref_v1";
 
 const API_CACHE_TTL_MS = 15 * 1000;
 const MAX_LOCAL_ENTRIES = 50;
@@ -999,11 +1000,42 @@ async function removeCreatorCard(creator) {
   showToast("✓ Tu ficha fue eliminada.");
 }
 
+function loadPendingReferralLocal() {
+  try {
+    return String(localStorage.getItem(PENDING_REFERRAL_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function savePendingReferralLocal(handle) {
+  try {
+    const clean = formatHandle(handle);
+    if (clean) localStorage.setItem(PENDING_REFERRAL_KEY, clean);
+  } catch {
+    // Ignorar
+  }
+}
+
+function clearPendingReferralLocal() {
+  try {
+    localStorage.removeItem(PENDING_REFERRAL_KEY);
+  } catch {
+    // Ignorar
+  }
+}
+
 function detectReferralParam() {
   const params = new URLSearchParams(window.location.search);
-  const ref = (params.get("ref") || "").trim();
-  if (!ref) return;
-  const normalized = formatHandle(ref);
+  const urlRef = (params.get("ref") || "").trim();
+  const savedPendingRef = loadPendingReferralLocal();
+  const rawRef = urlRef || savedPendingRef;
+  if (!rawRef) return;
+  const normalized = formatHandle(rawRef);
+  if (!normalized) return;
+  if (urlRef) {
+    savePendingReferralLocal(normalized);
+  }
   state.referredBy = normalized;
   if (els.refInviterHandle) els.refInviterHandle.textContent = normalized;
   if (els.referralBanner) els.referralBanner.classList.remove("hidden");
@@ -1292,13 +1324,7 @@ async function init() {
     if (document.visibilityState === "visible") {
       pingActivePresence();
       const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
-      const w = loadWallet();
-      if (
-        h &&
-        state.creatorsApiUrl &&
-        state.apiAvailable &&
-        Number(w.ownEarnedPoints || 0) < OWN_POINTS_UNLOCK_TARGET
-      ) {
+      if (h && state.creatorsApiUrl && state.apiAvailable) {
         syncWalletFromServer(h, state.oauthToken || "");
       }
     }
@@ -1324,11 +1350,7 @@ async function init() {
       pingActivePresence();
       const h = normalizeHandle(state.ytUser?.handle || loadUserHandle() || "");
       if (h && state.creatorsApiUrl && state.apiAvailable) {
-        if (state.activeView === "partner" && isPartnerUser()) {
-          syncWalletFromServer(h, state.oauthToken || "");
-        } else if (Number(loadWallet().ownEarnedPoints || 0) < OWN_POINTS_UNLOCK_TARGET) {
-          syncWalletFromServer(h, state.oauthToken || "");
-        }
+        syncWalletFromServer(h, state.oauthToken || "");
       }
     }
   });
@@ -1465,11 +1487,12 @@ function renderMyChannelPanel() {
 async function syncWalletFromServer(handle, accessToken) {
   if (!state.creatorsApiUrl) return;
   const localBefore = loadWallet();
+  const prevBalance = Number(localBefore.points || 0);
   const res = await syncApiAction({
     action: "get_wallet",
     handle,
     accessToken,
-    referredBy: state.referredBy || localBefore.referredBy || "",
+    referredBy: state.referredBy || localBefore.referredBy || loadPendingReferralLocal() || "",
   });
   if (res && res.dailyLimitReached) {
     showToast(res.error || "Límite diario de 10.000 usuarios alcanzado. Intenta mañana.");
@@ -1511,7 +1534,14 @@ async function syncWalletFromServer(handle, accessToken) {
         if (res.claimedKeys.includes("FIRST_50_REF_BONUS")) wallet.first50ReferralClaimed = true;
         if (res.claimedKeys.includes("FIRST_REF_REG")) wallet.firstInviteBonusClaimed = true;
       }
+      if (wallet.welcomeBonusClaimed || Number(wallet.ownEarnedPoints || 0) > 0) {
+        clearPendingReferralLocal();
+      }
       saveWallet(wallet, handle);
+      const gainedFromServer = Number(wallet.points || 0) - prevBalance;
+      if (gainedFromServer > 0 && !res.welcomeGranted && prevBalance > 0) {
+        showToast(`⚡ ¡Se acreditaron +${gainedFromServer} pts nuevos a tu saldo! Total: ${wallet.points} pts.`);
+      }
     }
     if (res.partnerRecord) {
       const list = loadAffiliatesLocal().filter((a) => normalizeHandle(a.handle) !== normalizeHandle(handle));
@@ -1665,18 +1695,23 @@ async function connectYouTubeAccount(opts = {}) {
     switchWalletToHandle(handle);
     saveUserHandle(handle);
 
+    const effectiveRef = state.referredBy || loadPendingReferralLocal();
+    if (effectiveRef && !state.referredBy) {
+      state.referredBy = effectiveRef;
+    }
+
     const wBeforeConnect = loadWallet();
     const isBrandNewUserLocal = !wBeforeConnect.welcomeBonusClaimed && Number(wBeforeConnect.ownEarnedPoints || 0) === 0 && !wBeforeConnect.supportedIdsToday.includes("WELCOME_LOGIN");
 
-    if (state.referredBy && isBrandNewUserLocal) {
+    if (effectiveRef && isBrandNewUserLocal) {
       if (!wBeforeConnect.referredBy && !wBeforeConnect.referralBonusUnlocked) {
-        wBeforeConnect.referredBy = state.referredBy;
+        wBeforeConnect.referredBy = effectiveRef;
         if (wBeforeConnect.lockedPoints === 0) {
-          wBeforeConnect.lockedPoints = getExpectedReferralTierLocal(state.referredBy);
+          wBeforeConnect.lockedPoints = getExpectedReferralTierLocal(effectiveRef);
         }
         saveWallet(wBeforeConnect, handle);
       }
-      registerPendingReferralLocal(state.referredBy, handle, { skipRemote: true });
+      registerPendingReferralLocal(effectiveRef, handle, { skipRemote: true });
     }
 
     const wWelcome = loadWallet();
@@ -1688,8 +1723,8 @@ async function connectYouTubeAccount(opts = {}) {
       wWelcome.supportedIdsToday.push("WELCOME_LOGIN");
       saveWallet(wWelcome, handle);
       grantedWelcomeLocal = true;
-      if (state.referredBy && normalizeHandle(state.referredBy) !== normalizeHandle(handle)) {
-        grantFirstInviteBonusLocal(state.referredBy, handle);
+      if (effectiveRef && normalizeHandle(effectiveRef) !== normalizeHandle(handle)) {
+        grantFirstInviteBonusLocal(effectiveRef, handle);
       }
     }
 
